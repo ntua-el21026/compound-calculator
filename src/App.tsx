@@ -215,7 +215,9 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
           <Method />
         </section>
         <footer>
-          These projections use fixed assumptions. Investment returns are not guaranteed.
+          Compound · Michail Athanasios Peppas
+          <br />
+          Projections use constant return, fee, and inflation assumptions.
         </footer>
       </main>
       <div role="status" className="notification">

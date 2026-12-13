@@ -39,5 +39,7 @@
     "typescript-eslint": "8.75.0",
     "vite": "8.4.2",
     "vitest": "5.1.2"
-  }
+  },
+  "description": "Investment growth calculator with independent cash-flow schedules, scenario comparison, and browser-based projections.",
+  "author": "Michail Athanasios Peppas"
 }
