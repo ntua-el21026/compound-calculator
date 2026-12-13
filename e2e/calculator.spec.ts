@@ -277,6 +277,23 @@ test('rejects broken imports and recovers from incomplete editing without stale 
   await expect(balance(page)).toHaveText('€10,558.33')
 })
 
+test('uses glass in both themes and removes the backdrop from print', async ({ page }) => {
+  const materials = () =>
+    page.evaluate(() =>
+      ['.utilities', '.results', '.editor', '.details'].map((selector) => {
+        const panel = document.querySelector(selector)!
+        return getComputedStyle(panel, '::before').backdropFilter
+      }),
+    )
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') await button(page, 'Switch to dark mode').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    for (const filter of await materials()) expect(filter).toContain('blur(')
+  }
+  await page.emulateMedia({ media: 'print' })
+  for (const filter of await materials()) expect(filter).toBe('none')
+})
+
 test('passes automated WCAG checks in light and expanded dark states', async ({ page }) => {
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark') {

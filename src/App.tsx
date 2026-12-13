@@ -79,7 +79,7 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
     document.documentElement.dataset.theme = theme
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#090e1b' : '#ffffff')
+      ?.setAttribute('content', theme === 'dark' ? '#0c1733' : '#d7e8ff')
   }, [theme])
   useEffect(() => {
     if (valid && !save(storageKey, JSON.stringify(settings))) {

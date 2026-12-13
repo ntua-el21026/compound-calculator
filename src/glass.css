@@ -1,0 +1,557 @@
+/* The base theme covers print, forced colors and engines without backdrop filters. */
+@media screen and (forced-colors: none) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    :root {
+      --canvas: #d7e8ff;
+      --frost: blur(20px) saturate(125%);
+      --frost-control: blur(16px);
+      --ink: #0d1b3d;
+      --muted: #344869;
+      --soft: #46597b;
+      --accent: #1341d7;
+      --positive: #006458;
+      --danger: #a11b31;
+      --plan-1: #a3370c;
+      --plan-2: #7522a4;
+      --line: #304d8029;
+      --border: #243f7738;
+      --axis: #2e53985c;
+      --grid: #294d8b27;
+      --capital: #4268c1;
+      --invested-fill: #80aeff8c;
+      --bar-mid: #80a7f4;
+      --subtle: #f7fbffa6;
+      --active: #bccfffaa;
+      --glass: linear-gradient(118deg, #ffffffba, #f8fcff82 46%, #ffffffa6);
+      --shine: #ffffffef;
+      --rim: #ffffffa8;
+      --reflection: #ffffff70;
+      --recess: #5d82d417;
+      --floating: #f6faffdb;
+      --lift: 0 12px 32px #244ca11a, 0 2px 6px #355baa12;
+      --bevel:
+        inset 0 1px 0 var(--shine), inset 1px 0 0 var(--rim), inset -1px -1px 0 var(--reflection);
+      --lens: linear-gradient(165deg, #ffffffcc, #ffffff54);
+      --pressed: linear-gradient(165deg, #4278ff, #234dee 60%, #133bd6);
+      --glow: #255be345;
+      --focus-base: #f4f8ff;
+      --plate: #e4edfb;
+      --edge: clamp(18px, 2.4vw, 36px);
+      --gap: clamp(14px, 1.4vw, 22px);
+      --radius: clamp(22px, 2vw, 30px);
+      --gutter: clamp(36px, 5vw, 80px);
+      background: var(--canvas);
+    }
+    :root[data-theme='dark'] {
+      --canvas: #0c1733;
+      --ink: #f5f9ff;
+      --muted: #d3e2ff;
+      --soft: #bbccef;
+      --accent: #9ac7ff;
+      --positive: #7ef8da;
+      --danger: #ffafb6;
+      --plan-1: #ffbc87;
+      --plan-2: #ecbaff;
+      --line: #aed4ff30;
+      --border: #b1d6ff40;
+      --axis: #b4cfff70;
+      --grid: #b4d4ff2e;
+      --capital: #99c2ff;
+      --invested-fill: #4885eb72;
+      --bar-mid: #7da6ef;
+      --subtle: #92beff24;
+      --active: #76a3ff3d;
+      --glass: linear-gradient(120deg, #172c4ea8, #0b1936b8 52%, #15244da8);
+      --shine: #e9f9ff73;
+      --rim: #d6e8ff40;
+      --reflection: #b0d1ff2e;
+      --recess: #070e2673;
+      --floating: #122443e8;
+      --lift: 0 12px 34px #02062236, 0 2px 5px #0305151f;
+      --lens: linear-gradient(160deg, #e8f9ff30, #b2d8ff0f);
+      --pressed: linear-gradient(162deg, #cbecff, #96beff 65%, #7ba6ff);
+      --glow: #6997ff38;
+      --focus-base: #162b4c;
+      --plate: #172e52;
+    }
+
+    /* A browser may support blur without knowing this media feature. Opt out
+       on an explicit match so unsupported queries do not hide the theme. */
+    @media (prefers-reduced-transparency: reduce) {
+      :root,
+      :root[data-theme='dark'] {
+        --frost: none;
+        --frost-control: none;
+        --scene: none;
+        --canvas: var(--surface);
+        --glass: var(--surface);
+        --floating: var(--focus-base);
+        --lens: var(--plate);
+      }
+    }
+
+    /* Curved edges catch the light outside the panels as they scroll. */
+    body::before {
+      content: var(--scene, '');
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(
+          ellipse 66% 82% at 110% 109%,
+          transparent 64%,
+          #abc4ff40 78%,
+          #fff8 85%,
+          #faffffcd 85.4%,
+          #5882f133 86.4%,
+          transparent 97%
+        ),
+        radial-gradient(
+          ellipse 66% 102% at -12% -25%,
+          transparent 79%,
+          #efffff88 94%,
+          #fffc 97.7%,
+          #fff6 98.35%,
+          #2676e845 99.3%,
+          transparent 110%
+        ),
+        radial-gradient(ellipse 50% 70% at 104% 6%, #ac9fff 0%, transparent 92%),
+        radial-gradient(ellipse 45% 72% at 10% 110%, #85a7ff 6%, transparent 97%),
+        radial-gradient(ellipse 46% 55% at -5% 34%, #78d5fc 0%, transparent 97%),
+        linear-gradient(122deg, #bcdaff 3%, #e0eeff 37%, #aec8ff 69%, #92e4fa 102%);
+    }
+    [data-theme='dark'] body::before {
+      background:
+        radial-gradient(
+          ellipse 66% 82% at 110% 109%,
+          transparent 62%,
+          #729aff24 78%,
+          #67c8ff6b 85%,
+          #adf9ff99 85.3%,
+          #1354d266 86.2%,
+          transparent 96%
+        ),
+        radial-gradient(
+          ellipse 66% 102% at -12% -25%,
+          transparent 79%,
+          #32caff21 94%,
+          #48d4ff8a 98%,
+          #94e5ff80 98.3%,
+          #2740eb4f 99%,
+          transparent 110%
+        ),
+        radial-gradient(ellipse 50% 70% at 98% 4%, #623fa2 0%, transparent 88%),
+        radial-gradient(ellipse 60% 65% at 2% 110%, #3540a4 5%, transparent 94%),
+        radial-gradient(ellipse 45% 50% at -4% 28%, #046187 0%, transparent 94%),
+        linear-gradient(122deg, #0c2142, #060e25 43%, #10235e 73%, #126091);
+    }
+
+    /* Separate large sheets from small raised controls and inset fields. */
+    .results,
+    .paused,
+    .details,
+    .comparison,
+    .plans,
+    .utilities,
+    .editor {
+      position: relative;
+      isolation: isolate;
+      border-radius: var(--radius);
+    }
+    /* Blur a separate layer so dropdowns and tooltips can still frost the
+       content behind them. A filter directly on the parent stops that blur. */
+    :is(.results, .paused, .details, .comparison, .plans, .utilities, .editor)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: inherit;
+      background: var(--glass);
+      box-shadow: var(--bevel), var(--lift);
+      -webkit-backdrop-filter: var(--frost);
+      backdrop-filter: var(--frost);
+    }
+    .results,
+    .paused,
+    .details,
+    .comparison,
+    .plans,
+    .editor {
+      padding-inline: var(--edge);
+      margin-inline: calc(-1 * var(--edge));
+      border-bottom: 0;
+    }
+    .results {
+      padding-block: clamp(20px, 2.1vw, 34px);
+    }
+    .comparison,
+    .details,
+    .editor {
+      margin-top: var(--gap);
+    }
+    .editor {
+      --pad: var(--edge);
+      background: transparent;
+    }
+    .plans {
+      margin-block: 0 var(--gap);
+      padding-block: 8px;
+    }
+    .details {
+      padding-block: 2px;
+    }
+    .method summary {
+      border-bottom: none;
+    }
+    .plan-report {
+      margin-top: 15px;
+    }
+    .method-text {
+      border-top: 1px solid var(--line);
+    }
+    footer {
+      color: var(--ink);
+      text-align: center;
+    }
+    header {
+      position: relative;
+      z-index: 8;
+    }
+    .top {
+      height: clamp(82px, 6.7vw, 108px);
+      border: none;
+      width: min(
+        1520px + 2 * var(--edge),
+        100% - max(var(--gutter) - var(--edge), env(safe-area-inset-left)) -
+          max(var(--gutter) - var(--edge), env(safe-area-inset-right))
+      );
+    }
+    .brand {
+      padding-left: 5px;
+    }
+    .emblem {
+      background: linear-gradient(
+        135deg,
+        var(--accent) 5%,
+        color-mix(in srgb, var(--accent) 50%, #69edff) 52%,
+        var(--accent) 76%
+      );
+    }
+    .utilities {
+      border-radius: 22px;
+      padding: 5px 5px 5px 20px;
+      gap: clamp(6px, 0.75vw, 14px);
+    }
+    .compare::before {
+      left: -0.38vw;
+    }
+    .utilities button {
+      border-radius: 16px;
+    }
+    .utilities .primary,
+    .period-switch button[aria-pressed='true'] {
+      background: var(--pressed);
+      box-shadow:
+        inset 0 1px 2px #ffffff80,
+        inset 0 -1px 1px #00206f33,
+        0 3px 10px var(--glow);
+      color: var(--on-accent);
+    }
+    .primary:hover:not(:disabled) {
+      filter: brightness(1.09);
+    }
+    .menu,
+    .notification > div,
+    .readout,
+    .hint [role='tooltip'],
+    .edit-balance {
+      background: var(--floating);
+      color: var(--ink);
+      box-shadow: var(--bevel), var(--shadow);
+      border-color: var(--rim);
+      -webkit-backdrop-filter: var(--frost-control);
+      backdrop-filter: var(--frost-control);
+    }
+    .utilities .menu button {
+      padding-inline: 12px;
+      border-radius: 10px;
+    }
+    .readout {
+      border-radius: 15px;
+    }
+    .hint [role='tooltip'] {
+      border: 1px solid var(--line);
+    }
+    .period-switch,
+    .chart-shape {
+      padding: 4px;
+      gap: 2px;
+      border-radius: 15px;
+      background: var(--recess);
+      box-shadow:
+        inset 0 1px 3px #162c681a,
+        0 1px 1px var(--rim);
+    }
+    .chart-shape::before {
+      display: none;
+    }
+    .chart-shape button,
+    .period-switch button,
+    .period-switch button[aria-pressed='false'] {
+      background: transparent;
+      border-radius: 11px;
+      color: var(--muted);
+    }
+    .chart-shape button[aria-pressed='true'],
+    .plans button[aria-pressed='true'],
+    .settings button[aria-expanded='true'] {
+      background: var(--lens);
+      color: var(--accent);
+      border-color: transparent;
+      box-shadow:
+        var(--bevel),
+        0 2px 6px #162c681c;
+    }
+    .plot polyline:not([stroke-dasharray]) {
+      filter: drop-shadow(0 2px 3px var(--glow));
+    }
+    .plot circle {
+      filter: drop-shadow(0 1px 3px var(--glow));
+    }
+    .slider {
+      --rail: linear-gradient(
+        to right,
+        var(--accent) var(--progress),
+        var(--border) var(--progress)
+      );
+      --thumb:
+        radial-gradient(circle at 32% 16%, #fff 4%, #fff9 24%, #badaff96 69%, #fff 98%), #ffffffbd;
+      --thumb-shadow:
+        inset 0 1px 2px white, inset 0 -1px 2px #194dd047, 0 0 0 1px #275398aa, 0 2px 5px #0227724d;
+    }
+    .slider::-webkit-slider-thumb {
+      background: var(--thumb);
+      border-color: #fff;
+      box-shadow: var(--thumb-shadow);
+    }
+    .slider::-moz-range-thumb {
+      background: var(--thumb);
+      border-color: #fff;
+      box-shadow: var(--thumb-shadow);
+    }
+    .slider::-webkit-slider-runnable-track {
+      box-shadow: 0 1px 0 var(--rim);
+    }
+    .slider::-moz-range-track {
+      box-shadow: 0 1px 0 var(--rim);
+    }
+    .dial .numeric:focus-within {
+      background: var(--focus-base);
+      box-shadow:
+        0 0 0 3px var(--focus-base),
+        0 0 0 5px var(--accent);
+    }
+    .expand .select select,
+    .expand .numeric,
+    .custom .numeric,
+    .breakdown-pages select,
+    .menu textarea {
+      background: var(--lens);
+      border-radius: 12px;
+      border-color: var(--border);
+    }
+    .breakdown-scroll {
+      border-radius: 12px;
+      background: var(--recess);
+    }
+    .breakdown-scroll tr {
+      background: transparent;
+    }
+    .breakdown-scroll thead tr,
+    .breakdown-scroll tbody tr:nth-child(even) {
+      background: var(--subtle);
+    }
+    .breakdown-scroll th:first-child {
+      background: var(--plate);
+    }
+    .breakdown-scroll tbody tr:hover {
+      background: var(--active);
+    }
+    .breakdown-pages button {
+      background: var(--lens);
+      box-shadow: var(--bevel);
+    }
+    .bar {
+      border-radius: 8px;
+      position: relative;
+    }
+    .bar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      box-shadow:
+        inset 0 1px 2px #ffffff85,
+        inset 0 -1px 2px #062e8847;
+      border-radius: inherit;
+    }
+    @media (max-width: 1180px) {
+      :root {
+        --edge: 2vw;
+        --gutter: 4vw;
+      }
+    }
+    @media (max-width: 960px) {
+      :root {
+        --edge: 20px;
+        --gutter: 40px;
+      }
+    }
+    @media (max-width: 760px) {
+      :root {
+        --edge: clamp(10px, 3.8vw, 20px);
+        --gutter: calc(var(--edge) + 10px);
+        --radius: 20px;
+        --gap: 12px;
+      }
+      .editor::before {
+        content: none;
+      }
+      .editor {
+        /* The mobile balance floats above the individual panels. */
+        isolation: auto;
+        padding-inline: 0;
+        margin-top: calc(var(--gap) - 48px);
+      }
+      .inputs,
+      .custom,
+      .expand,
+      .compound,
+      .settings button {
+        position: relative;
+        isolation: isolate;
+        border-radius: var(--radius);
+        border: none;
+        background: none;
+        box-shadow: none;
+      }
+      :is(.inputs, .custom, .expand, .compound, .settings button)::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        border-radius: inherit;
+        background: var(--glass);
+        box-shadow: var(--bevel), var(--lift);
+        -webkit-backdrop-filter: var(--frost-control);
+        backdrop-filter: var(--frost-control);
+      }
+      .settings button[aria-expanded='true']::before {
+        background: var(--floating);
+      }
+      .inputs:has(.hint [role='tooltip']) {
+        z-index: 7;
+      }
+      .settings button,
+      .compound {
+        border-radius: 14px;
+      }
+
+      .edit-balance {
+        border-radius: 14px;
+        padding-inline: 10px;
+      }
+      .plans {
+        padding-inline: 6px;
+      }
+      .results {
+        padding-block: 17px;
+      }
+      .chart-toolbar {
+        column-gap: 10px;
+      }
+      .utilities {
+        padding-inline: 10px 4px;
+        gap: 3px;
+      }
+    }
+    @media (max-width: 640px) {
+      .top {
+        height: 65px;
+      }
+      .utilities {
+        padding: 1px 3px 1px 9px;
+        border-radius: 17px;
+        gap: 0;
+      }
+      .utilities .primary {
+        min-height: 38px;
+        border-radius: 14px;
+      }
+      .brand {
+        padding-left: 0;
+      }
+      .metrics > div:not(:first-child) {
+        padding-left: 2vw;
+      }
+      .metrics dd {
+        font-size: clamp(13px, 3.96vw, 19px);
+      }
+      .metrics.long dd {
+        font-size: 16px;
+      }
+      .period-switch button {
+        padding-inline: 10px;
+      }
+      .growth {
+        margin-top: 13px;
+      }
+      .chart {
+        margin-top: 16px;
+        padding-bottom: 27px;
+      }
+      .period-switch,
+      .chart-shape {
+        padding: 3px;
+      }
+      .results {
+        padding-block: 14px;
+      }
+      .inputs {
+        padding-block: 7px;
+      }
+      .plot {
+        min-height: clamp(150px, 19.5svh, 235px);
+      }
+    }
+    @media (max-width: 369px) {
+      :root {
+        --gutter: 18px;
+        --edge: 10px;
+      }
+      .utilities {
+        padding-inline: 5px 2px;
+      }
+      .utilities .primary {
+        min-height: 36px;
+      }
+      .metrics dt {
+        font-size: 11px;
+      }
+      .metrics > div:not(:first-child) {
+        padding-left: 1.55vw;
+      }
+      .metrics dd {
+        font-size: 12.6px;
+      }
+      .metrics.long dd {
+        font-size: 15px;
+      }
+      .plans button {
+        padding-inline: 8px;
+      }
+    }
+  }
+}
