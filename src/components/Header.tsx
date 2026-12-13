@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Share2, Sun, Moon, Link, Copy, Printer, Download, ChevronDown } from 'lucide-react'
-import { currencies, symbol, money, planName, duration, percent, type Currency } from '../format'
+import {
+  Upload,
+  GitCompareArrows,
+  Sun,
+  Moon,
+  Link,
+  Copy,
+  Printer,
+  Download,
+  ChevronDown,
+} from 'lucide-react'
+import { currencies, money, planName, duration, percent, type Currency } from '../format'
 import { shareURL, type Settings } from '../state'
 import { downloadCsv } from '../breakdown'
 import type { Projection } from '../finance'
@@ -13,9 +23,18 @@ interface Props {
   onTheme: () => void
   onCurrency: (code: Currency) => void
   notify: (s: string) => void
+  onCompare: () => void
 }
 
-export function Header({ settings, projections, dark, onTheme, onCurrency, notify }: Props) {
+export function Header({
+  settings,
+  projections,
+  dark,
+  onTheme,
+  onCurrency,
+  notify,
+  onCompare,
+}: Props) {
   const { currency, mode, active } = settings
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState('')
@@ -70,7 +89,7 @@ export function Header({ settings, projections, dark, onTheme, onCurrency, notif
     <header>
       <div className="shell top">
         <div className="brand" translate="no">
-          <img src="/mark.svg" width="34" height="32" alt="" />
+          <span className="emblem" aria-hidden="true" />
           Compound
         </div>
         <div className="utilities">
@@ -78,7 +97,7 @@ export function Header({ settings, projections, dark, onTheme, onCurrency, notif
             <Select label="Currency" value={currency} onChange={(s) => onCurrency(s as Currency)}>
               {currencies.map((c) => (
                 <option key={c} value={c}>
-                  {symbol(c) === c ? c : symbol(c) + ' ' + c}
+                  {c}
                 </option>
               ))}
             </Select>
@@ -90,6 +109,18 @@ export function Header({ settings, projections, dark, onTheme, onCurrency, notif
           >
             {dark ? <Sun /> : <Moon />}
           </button>
+          {settings.plans.length === 1 && (
+            <button
+              className="compare"
+              aria-label="Compare"
+              title="Compare plans"
+              onClick={onCompare}
+              disabled={!projections.length}
+            >
+              <GitCompareArrows size={20} aria-hidden="true" />
+              <span>Compare</span>
+            </button>
+          )}
           <div
             className="share"
             ref={root}
@@ -108,7 +139,7 @@ export function Header({ settings, projections, dark, onTheme, onCurrency, notif
               }}
               disabled={!projections.length}
             >
-              <Share2 size={17} />
+              <Upload size={19} aria-hidden="true" />
               <span>Share</span>
               <ChevronDown size={16} />
             </button>
@@ -125,6 +156,7 @@ export function Header({ settings, projections, dark, onTheme, onCurrency, notif
                 <button
                   onClick={() => {
                     downloadCsv(projections[active][mode], currency, mode)
+                    notify('CSV download started.')
                     close()
                   }}
                 >

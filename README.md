@@ -2,7 +2,9 @@
 
 [Open Compound](https://compound-projection.vercel.app/) · [Vercel dashboard](https://vercel.com/michael-peppas-projects/compound-growth-lab)
 
-A browser-local investment calculator for exploring fixed assumptions. Edit a value to recalculate. **Regular contributions** opens the deposit and withdrawal schedules. **Advanced settings** controls the fee, inflation, and goal. **Compare** duplicates the selected plan. Up to three plans can be edited independently. Hover, touch, or use the arrow keys on the chart. The growth table, full CSV, and print view use the selected reporting interval.
+A browser-local investment calculator for exploring fixed assumptions. The projected balance and its sources sit above the timeline. Type a value or drag a slider to recalculate. **Cash flows** opens the deposit and withdrawal schedules. **Advanced settings** controls the fee, inflation, and goal. **Compare** duplicates the selected plan. Up to three plans can be edited independently. Hover, touch, or use the arrow keys on the chart. Home and End jump to the first and last observations. The growth table, full CSV, and print view use the selected reporting interval.
+
+The chart separates net invested capital from earnings when both are nonnegative throughout the displayed series. Signed results and comparisons use separate lines or grouped bars. For different horizons, the yearly chart includes each plan’s final month and the actual monthly closes of plans still running then. Narrow bar charts show their sampling interval and keep all endpoints. Chart inspection still includes every reporting point. The line view, CSV, and printed tables do not sample the data.
 
 The default example starts with €10,000, deposits €500 at each month-end for 25 years, and earns 7% nominal interest compounded monthly. The closed-form annuity gives €462,290.03 including €160,000 of principal and deposits.
 

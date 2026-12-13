@@ -1,20 +1,47 @@
 .breakdown {
+  position: relative;
   min-width: 0;
 }
 
-.breakdown-tools,
-.breakdown-pages,
-.breakdown-pages > div,
-.breakdown-pages label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+.breakdown summary {
+  padding-inline-end: 8rem;
 }
 
+.breakdown .breakdown-export {
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-end: 0;
+  padding-inline: 8px 0;
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.breakdown .breakdown-export:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.scroll-cue {
+  display: none;
+  color: var(--muted);
+  font-size: 13px;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 900px) {
+  .scroll-cue {
+    display: flex;
+  }
+}
 .breakdown-tools {
-  padding: 8px 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 16px;
 }
 
 .breakdown-scroll {
@@ -39,19 +66,29 @@
 
 .breakdown-scroll table {
   font-size: 0.875rem;
+  color: var(--ink);
 }
 
 .breakdown-scroll tr {
   background: var(--surface);
 }
 
-.breakdown-scroll thead tr,
-.breakdown-scroll tbody tr:hover {
+.breakdown-scroll thead tr {
   background: var(--subtle);
 }
 
+.breakdown-scroll tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--subtle) 50%, var(--surface));
+}
+
+@media (hover: hover) {
+  .breakdown-scroll tbody tr:hover {
+    background: var(--active);
+  }
+}
+
 .breakdown-scroll :is(td, th) {
-  padding: 12px;
+  padding: 12px clamp(10px, 1vw, 18px);
 }
 
 .breakdown-scroll tbody tr + tr > * {
@@ -67,6 +104,7 @@
   font-size: 0.8125rem;
   vertical-align: bottom;
   text-wrap: balance;
+  border-bottom: 1px solid var(--border);
 }
 
 .breakdown-scroll tbody {
@@ -77,12 +115,22 @@
   text-align: left;
   background: inherit;
   position: sticky;
-  left: 0;
-  border-right: 1px solid var(--line);
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--line);
 }
 
 .breakdown-scroll [data-column='closing'] {
   font-weight: 650;
+}
+
+.breakdown-pages,
+.breakdown-pages > div,
+.breakdown-pages label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .breakdown-pages {
@@ -93,18 +141,15 @@
 }
 
 .breakdown-pages select {
+  appearance: auto;
   font-size: 1rem;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line);
-  padding: 0 8px;
+  border: 1px solid var(--border);
+  padding-inline: 8px;
   border-radius: 8px;
   width: auto;
   cursor: pointer;
-}
-
-.breakdown-pages button.outline {
-  padding: 0;
 }
 
 .breakdown-pages button,
@@ -113,8 +158,20 @@
   min-width: 44px;
 }
 
+.breakdown-pages button {
+  justify-content: center;
+  border-radius: 8px;
+  padding: 0;
+  color: var(--ink);
+}
+
+.breakdown-pages button:enabled:hover {
+  color: var(--accent);
+  background: var(--active);
+}
+
 .breakdown-pages button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -123,17 +180,26 @@
 }
 
 @media (max-width: 480px) {
+  .breakdown summary {
+    padding-inline-end: 7rem;
+  }
+
+  .breakdown .breakdown-export {
+    font-size: 0.875rem;
+    gap: 6px;
+  }
+
+  .breakdown-scroll th:first-child {
+    white-space: normal;
+    min-width: 5.5rem;
+  }
+
   .breakdown-pages {
     flex-direction: column;
   }
 
   .breakdown-pages > div {
     width: 100%;
-  }
-
-  .breakdown-tools > * {
-    flex: 1 0 auto;
-    justify-content: center;
   }
 }
 

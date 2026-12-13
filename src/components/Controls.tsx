@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import { useId, useState, type ReactNode, type CSSProperties } from 'react'
+import { useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
 import type { Mode } from '../format'
 
@@ -21,15 +21,25 @@ export function Select({
   onChange,
   children,
   id,
+  caption,
+  short,
 }: {
   label: string
   value: string | number
   onChange: (s: string) => void
   children: ReactNode
   id?: string
+  caption?: string
+  short?: string
 }) {
   return (
-    <div className="select">
+    <div className={caption ? 'select compact' : 'select'}>
+      {caption && (
+        <span aria-hidden="true" className="selection">
+          <span>{caption}</span>
+          {short && <span>{short}</span>}
+        </span>
+      )}
       <select
         id={id}
         name={label}
@@ -39,7 +49,7 @@ export function Select({
       >
         {children}
       </select>
-      <ChevronDown size={16} />
+      <ChevronDown size={16} aria-hidden="true" />
     </div>
   )
 }
@@ -86,8 +96,18 @@ export function Numeric({
   const [whole, fraction] = plain(value).split('.')
   const shown = whole.replace(/\B(?=(?:\d{3})+(?!\d))/g, ',') + (fraction ? '.' + fraction : '')
   const editing = draft !== null && Object.is(parse(draft), value)
+  const displayed = editing ? draft : shown
+  const length = Math.max(1, (prefix?.length ?? 0) + (suffix?.length ?? 0) + displayed.length)
   return (
-    <div className="field">
+    <div
+      className={length > 11 ? 'field wide extended' : length > 5 ? 'field wide' : 'field'}
+      style={
+        {
+          '--digits': Math.max(1, displayed.length),
+          '--length': length,
+        } as CSSProperties
+      }
+    >
       <div className={error ? 'numeric invalid' : 'numeric'}>
         {prefix && <span aria-hidden="true">{prefix}</span>}
         <input
@@ -98,7 +118,7 @@ export function Numeric({
           autoComplete="off"
           spellCheck={false}
           inputMode={signed ? 'text' : integer ? 'numeric' : 'decimal'}
-          value={editing ? draft : shown}
+          value={displayed}
           aria-invalid={!!error}
           aria-describedby={error ? id + '-error' : undefined}
           onFocus={(e) => {
@@ -133,8 +153,8 @@ export function Slider({
   label,
   value,
   onChange,
-  min,
-  max,
+  min: lower,
+  max: upper,
   step = 1,
 }: {
   label: string
@@ -144,6 +164,10 @@ export function Slider({
   max: number
   step?: number
 }) {
+  // Keep the scale fixed during drags that start beyond the usual slider range.
+  const [drag, setDrag] = useState<{ min: number; max: number } | null>(null)
+  const min = drag?.min ?? lower
+  const max = drag?.max ?? upper
   const pos = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min
   return (
     <input
@@ -155,6 +179,10 @@ export function Slider({
       max={max}
       step={step}
       value={pos}
+      onPointerDown={() => setDrag({ min, max })}
+      onPointerUp={() => setDrag(null)}
+      onPointerCancel={() => setDrag(null)}
+      onBlur={() => setDrag(null)}
       style={{ '--progress': (100 * (pos - min)) / (max - min) + '%' } as CSSProperties}
       onChange={(e) => onChange(e.target.valueAsNumber)}
     />
@@ -163,6 +191,8 @@ export function Slider({
 
 export function Hint({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  // WebKit can synthesize a mouse click after a touch pointer event.
+  const mouse = useRef(false)
   const id = useId()
   return (
     <span
@@ -170,19 +200,27 @@ export function Hint({ label, children }: { label: string; children: ReactNode }
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') setOpen(true)
       }}
-      onPointerLeave={() => setOpen(false)}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') setOpen(false)
+      }}
     >
       <button
         aria-label={label}
         aria-describedby={open ? id : undefined}
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onPointerDown={(e) => {
+          mouse.current = e.pointerType === 'mouse'
+        }}
+        onClick={(e) => {
+          e.currentTarget.focus({ preventScroll: true })
+          setOpen(!open || (e.detail > 0 && mouse.current))
+        }}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') setOpen(false)
         }}
       >
-        <Info size={16} />
+        <Info size={16} aria-hidden="true" />
       </button>
       {open && (
         <span role="tooltip" id={id}>

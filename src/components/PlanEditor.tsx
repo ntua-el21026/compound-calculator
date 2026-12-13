@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect } from 'react'
-import { ChevronDown, SlidersHorizontal, Undo2, Settings2 } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowDownUp, Layers, RotateCcw, Settings, Plus } from 'lucide-react'
 import { type Plan, type Flow, defaultPlan } from '../finance'
 import { symbol, type Currency } from '../format'
 import { Hint, Numeric, Select, Slider } from './Controls'
+import '../editor.css'
 
 const frequencies: Record<number, string> = {
   365: 'Daily',
@@ -21,84 +22,6 @@ const periods = Object.entries(frequencies)
     </option>
   ))
 type Errors = Record<string, string>
-
-function FlowFields({
-  kind,
-  flow,
-  update,
-  errors,
-  unit,
-  expanded,
-  showLabel,
-}: {
-  kind: 'deposit' | 'withdrawal'
-  flow: Flow
-  update: (v: Flow) => void
-  errors: Errors
-  unit: string
-  expanded: boolean
-  showLabel: boolean
-}) {
-  const name = kind === 'deposit' ? 'Deposit' : 'Withdrawal'
-  const set = (change: Partial<Flow>) => update({ ...flow, ...change })
-  return (
-    <div className="cash">
-      {showLabel && <label htmlFor={kind}>{name} amount</label>}
-      <div className="pair">
-        <Numeric
-          prefix={unit}
-          id={kind}
-          value={flow.amount}
-          label={name + ' amount'}
-          error={errors[kind + '.amount']}
-          onChange={(amount) => set({ amount })}
-        />
-        <Select
-          label={name + ' frequency'}
-          value={flow.frequency}
-          onChange={(n) => set({ frequency: Number(n) })}
-        >
-          {periods}
-        </Select>
-      </div>
-      {expanded && (
-        <>
-          <label htmlFor={kind + '-timing'}>{name} timing</label>
-          <Select
-            id={kind + '-timing'}
-            label={name + ' timing'}
-            value={flow.timing}
-            onChange={(timing) => set({ timing: timing as Flow['timing'] })}
-          >
-            <option value="begin">Beginning of period</option>
-            <option value="end">End of period</option>
-          </Select>
-          <label htmlFor={kind + '-change'}>Annual {kind} change</label>
-          <div className="pair">
-            <Numeric
-              signed
-              id={kind + '-change'}
-              label={'Annual ' + kind + ' change'}
-              value={flow.change}
-              suffix={flow.adjustment === 'percent' ? '%' : unit}
-              error={errors[kind + '.change']}
-              onChange={(change) => set({ change })}
-            />
-            <Select
-              label={name + ' change type'}
-              value={flow.adjustment}
-              onChange={(adjustment) => set({ adjustment: adjustment as Flow['adjustment'] })}
-            >
-              <option value="percent">Percent</option>
-              <option value="fixed">Fixed</option>
-            </Select>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
 interface Props {
   balance: string
   plan: Plan
@@ -107,25 +30,98 @@ interface Props {
   onChange: (p: Plan) => void
   onReset: () => void
 }
+type Kind = 'deposit' | 'withdrawal'
+interface FlowProps {
+  kind: Kind
+  flow: Flow
+  errors: Errors
+  unit: string
+  update: (v: Flow) => void
+}
+
+function Payment({ kind, flow, errors, unit, update }: FlowProps) {
+  const name = kind === 'deposit' ? 'Deposit' : 'Withdrawal'
+  return (
+    <>
+      <Numeric
+        prefix={unit}
+        id={kind}
+        value={flow.amount}
+        label={name + ' amount'}
+        error={errors[kind + '.amount']}
+        onChange={(amount) => update({ ...flow, amount })}
+      />
+      <Select
+        label={name + ' frequency'}
+        caption={frequencies[flow.frequency]}
+        short={flow.frequency === 2 ? '6 mo' : undefined}
+        value={flow.frequency}
+        onChange={(n) => update({ ...flow, frequency: Number(n) })}
+      >
+        {periods}
+      </Select>
+    </>
+  )
+}
+function Schedule(props: FlowProps & { secondary: boolean }) {
+  const { kind, flow, errors, unit, update, secondary } = props
+  const name = kind === 'deposit' ? 'Deposit' : 'Withdrawal'
+  return (
+    <div className="schedule">
+      {secondary && (
+        <div>
+          <label htmlFor={kind}>{name} amount</label>
+          <div className="pair">
+            <Payment {...props} />
+          </div>
+        </div>
+      )}
+      <div>
+        <label htmlFor={kind + '-timing'}>{name} timing</label>
+        <Select
+          id={kind + '-timing'}
+          label={name + ' timing'}
+          value={flow.timing}
+          onChange={(timing) => update({ ...flow, timing: timing as Flow['timing'] })}
+        >
+          <option value="begin">Beginning of period</option>
+          <option value="end">End of period</option>
+        </Select>
+      </div>
+      <div>
+        <label htmlFor={kind + '-change'}>Annual {kind} change</label>
+        <div className="pair">
+          <Numeric
+            signed
+            id={kind + '-change'}
+            label={'Annual ' + kind + ' change'}
+            value={flow.change}
+            suffix={flow.adjustment === 'percent' ? '%' : unit}
+            error={errors[kind + '.change']}
+            onChange={(change) => update({ ...flow, change })}
+          />
+          <Select
+            label={name + ' change type'}
+            value={flow.adjustment}
+            onChange={(adjustment) =>
+              update({ ...flow, adjustment: adjustment as Flow['adjustment'] })
+            }
+          >
+            <option value="percent">Percent</option>
+            <option value="fixed">Fixed</option>
+          </Select>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function PlanEditor({ balance, plan: p, currency, errors, onChange, onReset }: Props) {
-  const editorTitle = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    const title = editorTitle.current!
-    const observer = new IntersectionObserver(([entry]) => {
-      title.closest('.editor')?.classList.toggle('scrolled', entry.boundingClientRect.bottom < 0)
-    })
-    observer.observe(title)
-    return () => observer.disconnect()
-  }, [])
   const set = (v: Partial<Plan>) => onChange({ ...p, ...v })
   const unit = symbol(currency)
   const [custom, setCustom] = useState(p.compound !== 'continuous' && !frequencies[p.compound])
-  const [expanded, setExpanded] = useState(
-    Boolean(p.withdrawal || p.deposit?.change || p.deposit?.timing === 'begin' || !p.deposit),
-  )
-  const [advanced, setAdvanced] = useState(
-    Boolean(p.fee || p.inflation !== null || p.goal !== null),
-  )
+  const [expanded, setExpanded] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
   const flowType = p.deposit
     ? p.withdrawal
       ? 'both'
@@ -133,7 +129,11 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
     : p.withdrawal
       ? 'withdrawal'
       : 'none'
-  const showFlows = expanded || !!errors['deposit.change'] || !!errors['withdrawal.change']
+  const showFlows =
+    expanded ||
+    !!errors['deposit.change'] ||
+    !!errors['withdrawal.change'] ||
+    !!(p.deposit && errors['withdrawal.amount'])
   const showAdvanced = advanced || !!errors.fee || !!errors.inflation || !!errors.goal
   function selectFlows(choice: string) {
     set({
@@ -145,83 +145,81 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           : null,
     })
   }
+  const kind: Kind = p.deposit ? 'deposit' : 'withdrawal'
+  const primary = p[kind]
+  const paymentProps = (kind: Kind, flow: Flow) => ({
+    kind,
+    flow,
+    unit,
+    errors,
+    update: (value: Flow) => set({ [kind]: value }),
+  })
+  const adjusted = (f: Flow | null) => f && (f.change !== 0 || f.timing === 'begin')
+  const unusual = !!(p.withdrawal || adjusted(p.deposit) || !p.deposit)
+  const hasAdvanced = !!(p.fee || p.inflation !== null || p.goal !== null)
   return (
-    <section className="panel editor" id="plan" aria-labelledby="plan-title">
+    <section className="editor" id="plan" aria-label="Investment plan" tabIndex={-1}>
       <div className="edit-balance" aria-hidden="true">
-        <div>
-          Projected value <b>{balance}</b>
-        </div>
-      </div>
-      <div className="row">
-        <h1 ref={editorTitle} id="plan-title">
-          Investment plan
-        </h1>
-        <button className="reset" onClick={onReset}>
-          <Undo2 size={18} />
-          Reset
-        </button>
+        <span>Projected balance</span>
+        <strong>{balance}</strong>
       </div>
       <div className="inputs">
-        <div>
+        <div className="knob">
           <label htmlFor="initial">Initial investment</label>
-          <Numeric
-            id="initial"
-            label="Initial investment"
-            prefix={unit}
+          <div className="dial">
+            <Numeric
+              id="initial"
+              label="Initial investment"
+              prefix={unit}
+              value={p.initial}
+              onChange={(initial) => set({ initial })}
+              error={errors.initial}
+            />
+          </div>
+          <Slider
+            min={0}
+            max={Math.max(50000, Math.ceil(p.initial / 50000) * 50000 || 0)}
+            step={100}
+            label="Adjust initial investment"
             value={p.initial}
             onChange={(initial) => set({ initial })}
-            error={errors.initial}
           />
         </div>
-        <div className={showFlows ? 'flows expanded' : 'flows'}>
-          <button
-            className="field-button"
-            title="Contribution settings"
-            aria-expanded={showFlows}
-            onClick={() => setExpanded(!showFlows)}
-          >
-            {flowType === 'withdrawal'
-              ? 'Regular withdrawals'
-              : flowType === 'both'
-                ? 'Deposits and withdrawals'
-                : flowType === 'none'
-                  ? 'No regular contributions'
-                  : 'Regular contributions'}
-            <Settings2 size={19} />
-          </button>
-          {showFlows && (
-            <Select label="Cash flows" value={flowType} onChange={selectFlows}>
-              <option value="none">None</option>
-              <option value="deposit">Deposits</option>
-              <option value="withdrawal">Withdrawals</option>
-              <option value="both">Both</option>
-            </Select>
-          )}
-          {(['deposit', 'withdrawal'] as const).map((kind) => {
-            const flow = p[kind]
-            return (
-              flow && (
-                <FlowFields
-                  key={kind}
-                  kind={kind}
-                  flow={flow}
-                  errors={errors}
-                  expanded={showFlows}
-                  unit={unit}
-                  showLabel={showFlows || flowType === 'both'}
-                  update={(v) => set({ [kind]: v })}
-                />
-              )
-            )
-          })}
-          {showFlows && flowType !== 'none' && (
-            <p className="note">
-              Use negative changes for decreases. Each adjustment applies to periods starting on or
-              after the anniversary.
-            </p>
+        <div className="knob">
+          {primary ? (
+            <>
+              <label htmlFor={kind}>
+                {p.deposit ? (p.withdrawal ? 'Deposits' : 'Contributions') : 'Withdrawals'}
+              </label>
+              <div className="dial with-select">
+                <Payment key={kind} {...paymentProps(kind, primary)} />
+              </div>
+              <Slider
+                label={'Adjust ' + kind + ' amount'}
+                min={0}
+                max={Math.max(2000, Math.ceil(primary.amount / 2000) * 2000 || 0)}
+                step={10}
+                value={primary.amount}
+                onChange={(amount) => set({ [kind]: { ...primary, amount } })}
+              />
+            </>
+          ) : (
+            <>
+              <span>Cash flows</span>
+              <button
+                className="enable"
+                onClick={() => {
+                  selectFlows('deposit')
+                  setExpanded(true)
+                }}
+              >
+                <Plus size={18} />
+                Add deposits
+              </button>
+            </>
           )}
         </div>
-        <div>
+        <div className="knob">
           <div className="label-line">
             <label htmlFor="rate">Interest rate</label>
             <Hint label="About interest rates">
@@ -229,7 +227,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
               includes compounding. A monthly return compounds 12 times a year.
             </Hint>
           </div>
-          <div className="pair">
+          <div className="dial with-select">
             <Numeric
               signed
               id="rate"
@@ -241,11 +239,15 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             />
             <Select
               label="Rate convention"
+              caption={
+                p.convention === 'monthly' ? 'Monthly' : 'Annual ' + p.convention.toUpperCase()
+              }
+              short={p.convention === 'monthly' ? 'Monthly' : p.convention.toUpperCase()}
               value={p.convention}
               onChange={(s) => set({ convention: s as Plan['convention'] })}
             >
-              <option value="apr">Annual (APR)</option>
-              <option value="apy">Annual (APY)</option>
+              <option value="apr">Annual APR</option>
+              <option value="apy">Annual APY</option>
               <option value="monthly">Monthly</option>
             </Select>
           </div>
@@ -258,49 +260,15 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             onChange={(rate) => set({ rate })}
           />
         </div>
-        <div>
-          <label htmlFor="compound">Compounding</label>
-          <Select
-            id="compound"
-            label="Compounding"
-            value={custom ? 'custom' : p.compound}
-            onChange={(s) => {
-              setCustom(s === 'custom')
-              set({ compound: s === 'custom' ? 6 : s === 'continuous' ? 'continuous' : Number(s) })
-            }}
-          >
-            {periods}
-            <option value="continuous">Continuous</option>
-            <option value="custom">Custom</option>
-          </Select>
-          {custom && (
-            <div className="custom">
-              <label htmlFor="custom">Periods per year</label>
-              <Numeric
-                id="custom"
-                label="Periods per year"
-                integer
-                value={Number(p.compound)}
-                error={errors.compound}
-                onChange={(compound) => set({ compound })}
-              />
-            </div>
-          )}
-          {p.convention !== 'apr' && (
-            <p className="note">
-              The effective return is fixed. Changing compounding leaves the projection unchanged.
-            </p>
-          )}
-        </div>
-        <div>
+        <div className="knob">
           <label htmlFor="years">Duration</label>
-          <div className="pair equal">
+          <div className="dial horizon">
             <Numeric
               integer
               id="years"
               label="Years"
               value={p.years}
-              suffix="years"
+              suffix="y"
               error={errors.years}
               onChange={(years) => set({ years })}
             />
@@ -309,7 +277,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
               id="months"
               label="Months"
               value={p.months}
-              suffix="months"
+              suffix="m"
               error={errors.months}
               onChange={(months) => set({ months })}
             />
@@ -323,43 +291,127 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           />
         </div>
       </div>
-      <button
-        className="disclosure"
-        aria-expanded={showAdvanced}
-        onClick={() => setAdvanced(!showAdvanced)}
-      >
-        <SlidersHorizontal size={18} />
-        Advanced settings
-        <ChevronDown className="caret" size={18} />
-      </button>
-      {showAdvanced && (
-        <div className="extra">
-          <div className="label-line">
-            <label htmlFor="fee">Annual management fee</label>
-            <Hint label="About fees">
-              A 1% fee multiplies the annual growth factor by 0.99. We apply the equivalent
-              reduction between each pair of cash flows.
-            </Hint>
-          </div>
-          <Numeric
-            id="fee"
-            label="Management fee"
-            suffix="%"
-            value={p.fee}
-            error={errors.fee}
-            onChange={(fee) => set({ fee })}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={p.inflation !== null}
-              onChange={(e) => set({ inflation: e.target.checked ? 2 : null })}
-            />
-            Adjust for inflation
-          </label>
-          {p.inflation !== null && (
+      <div className="settings">
+        <div className="compound">
+          <Layers size={19} aria-hidden="true" />
+          <label htmlFor="compound">Compounding</label>
+          <Select
+            id="compound"
+            label="Compounding"
+            caption={
+              custom
+                ? 'Custom'
+                : p.compound === 'continuous'
+                  ? 'Continuous'
+                  : frequencies[p.compound]
+            }
+            short={!custom && p.compound === 2 ? '6 mo' : undefined}
+            value={custom ? 'custom' : p.compound}
+            onChange={(s) => {
+              setCustom(s === 'custom')
+              set({ compound: s === 'custom' ? 6 : s === 'continuous' ? 'continuous' : Number(s) })
+            }}
+          >
+            {periods}
+            <option value="continuous">Continuous</option>
+            <option value="custom">Custom</option>
+          </Select>
+        </div>
+        <button
+          aria-expanded={showFlows}
+          className={unusual ? 'configured' : ''}
+          onClick={() => setExpanded(!showFlows)}
+        >
+          <ArrowDownUp size={19} aria-hidden="true" />
+          Cash flows
+        </button>
+        <button
+          aria-expanded={showAdvanced}
+          aria-label="Advanced settings"
+          className={hasAdvanced ? 'configured' : ''}
+          onClick={() => setAdvanced(!showAdvanced)}
+        >
+          <Settings size={19} aria-hidden="true" />
+          Advanced settings
+        </button>
+        <button className="reset" onClick={onReset}>
+          <RotateCcw size={18} aria-hidden="true" />
+          Reset
+        </button>
+      </div>
+      {(custom || p.convention !== 'apr') && (
+        <div className="custom">
+          {custom && (
             <>
-              <label htmlFor="inflation">Annual inflation</label>
+              <label htmlFor="custom">Periods per year</label>
+              <Numeric
+                id="custom"
+                label="Periods per year"
+                integer
+                value={Number(p.compound)}
+                error={errors.compound}
+                onChange={(compound) => set({ compound })}
+              />
+            </>
+          )}
+          {p.convention !== 'apr' && (
+            <p className="note">
+              The effective return is fixed. Changing compounding leaves the projection unchanged.
+            </p>
+          )}
+        </div>
+      )}
+      {showFlows && (
+        <div className="expand cash">
+          <div className="flow-select">
+            <label htmlFor="flow">Cash flows</label>
+            <Select id="flow" label="Cash flows" value={flowType} onChange={selectFlows}>
+              <option value="none">None</option>
+              <option value="deposit">Deposits</option>
+              <option value="withdrawal">Withdrawals</option>
+              <option value="both">Both</option>
+            </Select>
+          </div>
+          {(['deposit', 'withdrawal'] as const).map(
+            (k) => p[k] && <Schedule key={k} {...paymentProps(k, p[k])} secondary={kind !== k} />,
+          )}
+          {primary && (
+            <p className="note">
+              Use negative changes for decreases. Adjustments apply to periods starting on or after
+              each anniversary.
+            </p>
+          )}
+        </div>
+      )}
+      {showAdvanced && (
+        <div className="expand advanced">
+          <div>
+            <div className="label-line">
+              <label htmlFor="fee">Annual management fee</label>
+              <Hint label="About fees">
+                A 1% fee multiplies the annual growth factor by 0.99. We apply the equivalent
+                reduction between each pair of cash flows.
+              </Hint>
+            </div>
+            <Numeric
+              id="fee"
+              label="Management fee"
+              suffix="%"
+              value={p.fee}
+              error={errors.fee}
+              onChange={(fee) => set({ fee })}
+            />
+          </div>
+          <div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={p.inflation !== null}
+                onChange={(e) => set({ inflation: e.target.checked ? 2 : null })}
+              />
+              Adjust for inflation
+            </label>
+            {p.inflation !== null ? (
               <Numeric
                 signed
                 id="inflation"
@@ -369,19 +421,20 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
                 error={errors.inflation}
                 onChange={(inflation) => set({ inflation })}
               />
-            </>
-          )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={p.goal !== null}
-              onChange={(e) => set({ goal: e.target.checked ? 500000 : null })}
-            />
-            Set a goal
-          </label>
-          {p.goal !== null && (
-            <>
-              <label htmlFor="goal">Target value</label>
+            ) : (
+              <p className="note">Show purchasing power in today's money.</p>
+            )}
+          </div>
+          <div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={p.goal !== null}
+                onChange={(e) => set({ goal: e.target.checked ? 500000 : null })}
+              />
+              Set a goal
+            </label>
+            {p.goal !== null ? (
               <Numeric
                 id="goal"
                 label="Target value"
@@ -390,8 +443,10 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
                 error={errors.goal}
                 onChange={(goal) => set({ goal })}
               />
-            </>
-          )}
+            ) : (
+              <p className="note">Find the first month you reach a target.</p>
+            )}
+          </div>
         </div>
       )}
     </section>

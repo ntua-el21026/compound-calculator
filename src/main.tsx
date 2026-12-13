@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/geist'
+import '@fontsource-variable/dm-sans'
 import './styles.css'
 import { initialState } from './state'
 import { App } from './App'

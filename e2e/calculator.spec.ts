@@ -53,11 +53,26 @@ const test = base.extend({
 })
 
 async function flows(page: Page, value: 'none' | 'deposit' | 'withdrawal' | 'both') {
-  await button(page, 'Regular contributions').click()
+  await button(page, 'Cash flows').click()
   await field(page, 'Cash flows').selectOption(value)
 }
 
 async function fits(page: Page) {
+  const fields = await page.locator('.dial input:not(:focus)').evaluateAll((inputs) =>
+    inputs.map((input) => ({
+      name: input.getAttribute('aria-label'),
+      value: (input as HTMLInputElement).value,
+      clientWidth: input.clientWidth,
+      scrollWidth: input.scrollWidth,
+    })),
+  )
+  expect(fields.length).toBeGreaterThan(0)
+  expect
+    .soft(
+      fields.filter((f) => f.scrollWidth > f.clientWidth + 1),
+      'Clipped calculator fields',
+    )
+    .toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const chart = page.getByTestId('growth-chart')
   await expect(chart).toBeVisible()
@@ -152,7 +167,7 @@ test('reports consistent goals at decimal payment boundaries', async ({ page }) 
   await field(page, 'Initial investment').fill('0')
   await field(page, 'Interest rate').fill('0')
   await field(page, 'Years').fill('1')
-  await button(page, 'Regular contributions').click()
+  await button(page, 'Cash flows').click()
   await field(page, 'Deposit amount').fill('100.60')
   await button(page, 'Advanced settings').click()
   await field(page, 'Set a goal').check()
@@ -289,15 +304,37 @@ for (const width of [320, 390, 768, 1024, 1440, 1920]) {
       isMobile: mobile,
       hasTouch: mobile,
     })
+    if (mobile) {
+      test('opens readable rate and fee hints and dismisses each with a second tap', async ({
+        page,
+      }) => {
+        for (const label of ['About interest rates', 'About fees']) {
+          if (label === 'About fees') await button(page, 'Advanced settings').tap()
+          const help = button(page, label)
+          await help.tap()
+          const tooltip = page.getByRole('tooltip')
+          await expect(tooltip).toBeVisible()
+          const box = await tooltip.boundingBox()
+          expect(box!.x).toBeGreaterThanOrEqual(0)
+          expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+          await help.tap()
+          await expect(tooltip).toBeHidden()
+        }
+      })
+    }
     test('fits the chart, editable controls and scrollable breakdown', async ({ page }) => {
       await fits(page)
       const rate = field(page, 'Interest rate')
       if (mobile) await rate.tap()
       await rate.fill('0')
       await expect(balance(page)).toHaveText('€160,000.00')
-      await field(page, 'Initial investment').fill('1000000000000')
+      const initial = field(page, 'Initial investment')
+      await initial.fill('1000000000000')
       await expect(balance(page)).toHaveText('€1,000,000,150,000.00')
       await button(page, 'Advanced settings').click()
+      await initial.blur()
+      await expect(initial).not.toBeFocused()
+      await expect(initial).toHaveValue('1,000,000,000,000')
       await page.locator('.breakdown summary').click()
       await expect(page.getByRole('table')).toBeVisible()
       await fits(page)
@@ -331,7 +368,7 @@ test('custom compounding, continuous growth, escalation and undo work together',
   await expect(balance(page)).toBeVisible()
   await field(page, 'Compounding').selectOption('continuous')
   await field(page, 'Interest rate').fill('0')
-  await button(page, 'Regular contributions').click()
+  await button(page, 'Cash flows').click()
   await field(page, 'Deposit change type').selectOption('fixed')
   await field(page, 'Annual deposit change').fill('-100')
   await expect(balance(page)).toHaveText('€20,800.00')
@@ -370,4 +407,60 @@ test('prints all reporting rows and fits the chart before the next resize callba
   await expect(closes.last()).toHaveText(defaultBalance)
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
   await expect(closes).toHaveCount(0)
+})
+
+test('edits the contribution slider by keyboard and updates its amount and balance', async ({
+  page,
+}) => {
+  const deposit = page.getByRole('slider', { name: 'Adjust deposit amount' })
+  await deposit.press('ArrowRight')
+  await expect(deposit).toHaveValue('510')
+  await expect(field(page, 'Deposit amount')).toHaveValue('510')
+  await expect(balance(page)).toHaveText('€470,390.75')
+  await deposit.press('ArrowLeft')
+  await expect(balance(page)).toHaveText(defaultBalance)
+})
+
+test('keeps goal and purchasing power overlays in both chart styles', async ({ page }) => {
+  await button(page, 'Advanced settings').click()
+  await field(page, 'Adjust for inflation').check()
+  await field(page, 'Annual inflation').fill('2')
+  await field(page, 'Set a goal').check()
+  await field(page, 'Target value').fill('500000')
+  const chart = page.getByTestId('growth-chart')
+  const cursor = page.getByRole('slider', { name: 'Inspect portfolio by period' })
+  for (const style of ['Bar chart', 'Area chart']) {
+    await button(page, style).click()
+    await expect(button(page, style)).toHaveAttribute('aria-pressed', 'true')
+    if (style === 'Bar chart') {
+      // Two filled bar series and two independent reference lines.
+      await expect(chart.locator('path')).toHaveCount(2)
+      await expect(chart.locator('polyline')).toHaveCount(2)
+    } else {
+      await expect(chart.locator('polygon')).toHaveCount(2)
+      await expect(chart.locator('polyline')).toHaveCount(4)
+    }
+    await cursor.press('End')
+    await expect(cursor).toHaveAttribute(
+      'aria-valuetext',
+      /Purchasing power €281,780\.04, Goal €500,000\.00/,
+    )
+    await expect(page.locator('.readout')).toContainText('€281,780.04')
+    await expect(page.locator('.readout')).toContainText('€500,000.00')
+    await expect(balance(page)).toHaveText(defaultBalance)
+  }
+})
+
+test('exports all yearly rows with the breakdown closed', async ({ page }) => {
+  const panel = page.locator('.breakdown')
+  await expect(panel.locator('details')).toHaveJSProperty('open', false)
+  const pending = page.waitForEvent('download')
+  await panel.getByRole('button', { name: 'Export CSV' }).click()
+  const file = await pending
+  await expect(page.getByText('CSV download started.', { exact: true })).toBeVisible()
+  expect(file.suggestedFilename()).toBe('compound-yearly-EUR.csv')
+  const lines = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+  expect(lines).toHaveLength(27)
+  expect(lines.at(-1)).toMatch(/^Year 25,300,.*?,462290\.03$/)
+  await expect(panel.locator('details')).toHaveJSProperty('open', false)
 })

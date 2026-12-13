@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { usePrinting } from '../usePrinting'
-import { ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { MoveHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { columnsFor, downloadCsv, periodLabel } from '../breakdown'
 import type { Projection, Row } from '../finance'
 import { money, type Currency, type Mode } from '../format'
@@ -12,9 +12,11 @@ type Props = {
   currency: Currency
   mode: Mode
   onMode: (mode: Mode) => void
+  onExport: () => void
 }
 
 const pageSize = 12
+const printGroupSize = 8
 
 function ReportTable({
   rows,
@@ -60,6 +62,11 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
   const [page, setPage] = useState(1)
   const pages = Math.ceil(rows.length / pageSize)
   const start = (page - 1) * pageSize
+  // Put the period close beside its label on narrow screens. CSV and print
+  // retain the accounting order returned by columnsFor.
+  const columns = columnsFor(rows).sort(
+    (a, b) => Number(b.key === 'closing') - Number(a.key === 'closing'),
+  )
   return (
     <>
       <div
@@ -70,7 +77,7 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
       >
         <ReportTable
           rows={rows.slice(start, start + pageSize)}
-          columns={columnsFor(rows)}
+          columns={columns}
           currency={currency}
           mode={mode}
         />
@@ -83,7 +90,6 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
           <div>
             <button
               type="button"
-              className="outline"
               aria-label="Previous page"
               disabled={page === 1}
               onClick={() => setPage(page - 1)}
@@ -105,7 +111,6 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
             </label>
             <button
               type="button"
-              className="outline"
               aria-label="Next page"
               disabled={page === pages}
               onClick={() => setPage(page + 1)}
@@ -119,41 +124,55 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
   )
 }
 
-export function Breakdown({ projection, currency, mode, onMode }: Props) {
+export function Breakdown({ projection, currency, mode, onMode, onExport }: Props) {
   const rows = projection[mode]
   const [open, setOpen] = useState(false)
   const printing = usePrinting()
-  const columns = columnsFor(rows)
+  const columns = printing ? columnsFor(rows) : []
   return (
     <>
-      <details className="breakdown" onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary>
-          <ChevronDown size={18} aria-hidden="true" />
-          Growth breakdown
-        </summary>
-        <div className="breakdown-tools">
-          <PeriodSwitch mode={mode} onMode={onMode} />
-          <button
-            type="button"
-            className="outline"
-            onClick={() => downloadCsv(rows, currency, mode)}
-          >
-            <Download size={16} aria-hidden="true" />
-            Export CSV
-          </button>
-        </div>
-        {open && (
-          <PagedReport key={`${mode}-${rows.length}`} rows={rows} currency={currency} mode={mode} />
-        )}
-      </details>
+      <div className="breakdown">
+        <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+          <summary>
+            <ChevronDown size={20} aria-hidden="true" />
+            Breakdown
+          </summary>
+          <div className="breakdown-tools">
+            <PeriodSwitch mode={mode} onMode={onMode} />
+            <span className="scroll-cue">
+              <MoveHorizontal size={16} aria-hidden="true" /> Scroll for more columns
+            </span>
+          </div>
+          {open && (
+            <PagedReport
+              key={`${mode}-${rows.length}`}
+              rows={rows}
+              currency={currency}
+              mode={mode}
+            />
+          )}
+        </details>
+        <button
+          type="button"
+          className="breakdown-export"
+          title={`Export all ${mode} rows in ${currency}`}
+          onClick={() => {
+            downloadCsv(rows, currency, mode)
+            onExport()
+          }}
+        >
+          <Download size={18} aria-hidden="true" />
+          Export CSV
+        </button>
+      </div>
       {printing && (
         <div className="breakdown-print">
           <h2>
             {mode === 'monthly' ? 'Monthly' : 'Yearly'} growth breakdown ({currency})
           </h2>
-          {Array.from({ length: Math.ceil(rows.length / pageSize) }, (_, index) => {
-            const start = index * pageSize
-            const slice = rows.slice(start, start + pageSize)
+          {Array.from({ length: Math.ceil(rows.length / printGroupSize) }, (_, index) => {
+            const start = index * printGroupSize
+            const slice = rows.slice(start, start + printGroupSize)
             // Two narrow tables per group fit a portrait page even with fees,
             // purchasing power and a withdrawal shortfall all visible.
             const split = Math.ceil(columns.length / 2)

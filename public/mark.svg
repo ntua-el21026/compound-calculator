@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 32">
-  <rect x="1" y="18" width="8.5" height="11" rx="2.6" fill="#42d992"/>
-  <rect x="12.75" y="10" width="8.5" height="19" rx="2.6" fill="#10be76"/>
-  <rect x="24.5" y="2" width="8.5" height="27" rx="2.6" fill="#00975a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <style>path {fill:#183bff} @media(prefers-color-scheme:dark){path{fill:#87a4ff}}</style>
+  <g transform="translate(20 20) rotate(180)"><path transform="rotate(-50)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(-30)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(-10)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(10)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(30)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(50)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(70)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(90)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(110)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(130)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(150)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(170)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(190)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(210)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/>
+    <path transform="rotate(230)" d="M-1.95 -20H1.95L1.1 -10H-1.1Z"/></g>
 </svg>

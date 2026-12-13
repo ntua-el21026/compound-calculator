@@ -9,12 +9,19 @@ import {
   type Settings,
   type initialState,
 } from './state'
+import type { Plan } from './finance'
 import { money, planName, type Mode } from './format'
 import { Header } from './components/Header'
 import { PlanEditor } from './components/PlanEditor'
 import { Comparison, Composition, Results } from './components/Results'
 import { Breakdown } from './components/Breakdown'
 import { Method } from './components/Method'
+
+// Editing a daily schedule should not rerun two other 100-year projections.
+// Each edit replaces only the affected plan, so its identity is a safe key.
+function useProjection(plan?: Plan) {
+  return useMemo(() => plan && project(plan), [plan])
+}
 
 export function App({ start }: { start: ReturnType<typeof initialState> }) {
   const [settings, update] = useState(start.settings)
@@ -23,7 +30,13 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   const [revision, bump] = useState(0)
   const { active, plans, currency, mode } = settings
   const plan = plans[active]
-  const results = useMemo(() => plans.map(project), [plans])
+  const first = useProjection(plans[0])
+  const second = useProjection(plans[1])
+  const third = useProjection(plans[2])
+  const results = useMemo(
+    () => [first, second, third].filter((r) => r !== undefined),
+    [first, second, third],
+  )
   const projections = useMemo(
     () => results.flatMap((r) => (r.projection ? [r.projection] : [])),
     [results],
@@ -36,12 +49,19 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
     const grid = workspace.current
     const panel = grid?.querySelector('.results')
     if (!grid || !panel) return
-    // Keep the form in place on phones when the result panel switches to an error.
+    // Preserve the editor position while a temporary draft pauses the projection.
     const observer = new ResizeObserver(([entry]) => {
       grid.style.setProperty('--results-height', entry.borderBoxSize[0].blockSize + 'px')
     })
     observer.observe(panel)
-    return () => observer.disconnect()
+    const top = new IntersectionObserver(([entry]) => {
+      grid.toggleAttribute('data-pinned', entry.boundingClientRect.bottom < 0)
+    })
+    top.observe(panel.querySelector('.total')!)
+    return () => {
+      observer.disconnect()
+      top.disconnect()
+    }
   }, [valid])
 
   function set(v: Partial<Settings>) {
@@ -59,7 +79,7 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
     document.documentElement.dataset.theme = theme
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#0c1218' : '#f5f8f9')
+      ?.setAttribute('content', theme === 'dark' ? '#090e1b' : '#ffffff')
   }, [theme])
   useEffect(() => {
     if (valid && !save(storageKey, JSON.stringify(settings))) {
@@ -105,6 +125,7 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
       </a>
       <Header
         settings={settings}
+        onCompare={add}
         projections={valid ? projections : []}
         dark={theme === 'dark'}
         onTheme={changeTheme}
@@ -138,11 +159,26 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
             </div>
             <button className="remove" aria-label={'Remove ' + planName(active)} onClick={remove}>
               <Trash2 size={16} />
-              Remove {planName(active)}
+              <span>Remove {planName(active)}</span>
             </button>
           </div>
         )}
         <div ref={workspace} className="workspace">
+          {valid ? (
+            <Results
+              projections={projections}
+              plan={plan}
+              active={active}
+              currency={currency}
+              mode={mode}
+              onMode={onMode}
+            />
+          ) : (
+            <section className="paused" role="status">
+              <h1>Projection paused</h1>
+              <p>{errors.plan ?? 'Correct the highlighted fields to resume calculation.'}</p>
+            </section>
+          )}
           <PlanEditor
             balance={valid ? money(projections[active].final.closing, currency) : 'Paused'}
             key={revision + '-' + active}
@@ -154,39 +190,27 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
               set({ plans: plans.map((p, i) => (i === active ? newPlan : p)) })
             }
           />
-          {valid ? (
-            <Results
-              projections={projections}
-              plan={plan}
-              active={active}
-              currency={currency}
-              mode={mode}
-              onMode={onMode}
-              onCompare={add}
-            />
-          ) : (
-            <section className="panel paused" role="status">
-              <h2>Projection paused</h2>
-              <p>{errors.plan ?? 'Correct the highlighted fields to resume calculation.'}</p>
-            </section>
-          )}
         </div>
-        {valid && (
-          <>
-            {plans.length > 1 && (
-              <Comparison plans={plans} projections={projections} currency={currency} />
-            )}
-            <Composition projection={projections[active]} plan={plan} currency={currency} />
-          </>
+        {valid && plans.length > 1 && (
+          <Comparison plans={plans} projections={projections} currency={currency} />
         )}
-        <section className="panel details" aria-label="Details">
+        <section className="details" aria-label="Details">
+          {valid && plans.length > 1 && (
+            <h2 className="plan-report" style={{ color: 'var(--plan-' + active + ')' }}>
+              {planName(active)} report
+            </h2>
+          )}
           {valid && (
             <Breakdown
               projection={projections[active]}
+              onExport={() => notify('CSV download started.')}
               currency={currency}
               mode={mode}
               onMode={onMode}
             />
+          )}
+          {valid && (
+            <Composition projection={projections[active]} plan={plan} currency={currency} />
           )}
           <Method />
         </section>

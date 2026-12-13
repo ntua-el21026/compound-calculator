@@ -1,4 +1,5 @@
-import { GitCompareArrows, TriangleAlert } from 'lucide-react'
+import '../report.css'
+import { TriangleAlert } from 'lucide-react'
 import { duration, money, percent, planName, type Currency, type Mode } from '../format'
 import type { Projection, Plan } from '../finance'
 import { GrowthChart } from './GrowthChart'
@@ -9,7 +10,12 @@ interface SummaryProps {
   currency: Currency
 }
 
-export function Metrics({ plan, projection: p, currency }: SummaryProps) {
+function Metrics({
+  plan,
+  projection: p,
+  currency,
+  selected,
+}: SummaryProps & { selected?: string }) {
   const { final: f } = p
   const fmt = (n: number) => money(n, currency)
   const value = fmt(f.closing)
@@ -21,38 +27,57 @@ export function Metrics({ plan, projection: p, currency }: SummaryProps) {
   return (
     <>
       <div
-        className="headline"
-        data-testid="balance"
-        aria-live="polite"
-        aria-atomic="true"
-        style={{ fontSize: `min(var(--headline), ${179 / value.length}cqi)` }}
+        className="summary-strip"
+        data-components={!selected && f.earnings >= 0 && f.invested >= 0}
       >
-        {whole}
-        {cents && <span>.{cents}</span>}
+        <div className="total">
+          <h1>
+            {selected ? selected + ' balance' : 'Projected balance'}{' '}
+            <span>in {duration(f.month)}</span>
+          </h1>
+          <div
+            className="headline"
+            data-testid="balance"
+            aria-live="polite"
+            aria-atomic="true"
+            style={{ fontSize: `min(var(--headline), ${166 / value.length}cqi)` }}
+          >
+            {whole}
+            {cents && <span>.{cents}</span>}
+          </div>
+        </div>
+        <dl
+          className={
+            Math.max(fmt(f.invested).length, fmt(f.earnings).length, percent(p.netApy).length) > 14
+              ? 'metrics long'
+              : 'metrics'
+          }
+        >
+          <div>
+            <dt>
+              <i className="swatch invested" aria-hidden="true" />
+              Net invested
+            </dt>
+            <dd>{fmt(f.invested)}</dd>
+          </div>
+          <div>
+            <dt>
+              <i className="swatch earnings" aria-hidden="true" />
+              Net earnings
+            </dt>
+            <dd className={f.earnings < 0 ? 'negative' : ''}>
+              {gain ? '+' : ''}
+              {fmt(f.earnings)}
+            </dd>
+          </div>
+          <div>
+            <dt title="Effective annual return after any fees">
+              {plan.fee ? 'Net APY' : 'Effective APY'}
+            </dt>
+            <dd>{percent(p.netApy)}</dd>
+          </div>
+        </dl>
       </div>
-      <dl
-        className={
-          Math.max(fmt(f.invested).length, fmt(f.earnings).length, percent(p.netApy).length) > 14
-            ? 'metrics long'
-            : 'metrics'
-        }
-      >
-        <div>
-          <dt>Net invested</dt>
-          <dd>{fmt(f.invested)}</dd>
-        </div>
-        <div>
-          <dt>Net earnings</dt>
-          <dd className={gain ? 'positive' : f.earnings < 0 ? 'negative' : ''}>
-            {gain ? '+' : ''}
-            {fmt(f.earnings)}
-          </dd>
-        </div>
-        <div>
-          <dt>{plan.fee ? 'Annual return after fees' : 'Effective annual return'}</dt>
-          <dd>{percent(p.netApy)}</dd>
-        </div>
-      </dl>
       {(f.real !== null || plan.goal !== null) && (
         <div className="outcomes">
           {f.real !== null && (
@@ -104,37 +129,20 @@ interface ResultsProps {
   currency: Currency
   mode: Mode
   onMode: (mode: Mode) => void
-  onCompare: () => void
 }
-export function Results({
-  projections,
-  plan,
-  active,
-  currency,
-  mode,
-  onMode,
-  onCompare,
-}: ResultsProps) {
+export function Results({ projections, plan, active, currency, mode, onMode }: ResultsProps) {
   const p = projections[active]
   return (
-    <section className="panel results" aria-label="Projection">
-      <div className="result-top">
-        <div>
-          {projections.length > 1 ? planName(active) + ' · ' : ''}Projected value after{' '}
-          {duration(p.final.month)}
-        </div>
-        {projections.length === 1 && (
-          <button className="outline compare" onClick={onCompare}>
-            <GitCompareArrows size={17} />
-            Compare
-          </button>
-        )}
-      </div>
+    <section className="results" aria-label="Projection">
       <p className="print-assumptions">
         Initial investment {money(plan.initial, currency)} · {plan.rate}%{' '}
-        {plan.convention.toUpperCase()} ·{' '}
-        {plan.compound === 'continuous' ? 'Continuous' : plan.compound + ' periods per year'} ·
-        Annual fee {plan.fee}%{' '}
+        {plan.convention === 'apr'
+          ? 'APR · ' +
+            (plan.compound === 'continuous' ? 'Continuous' : plan.compound + ' periods per year')
+          : plan.convention === 'apy'
+            ? 'APY'
+            : 'effective monthly return'}{' '}
+        · Annual fee {plan.fee}%{' '}
         {plan.inflation !== null ? '· Inflation ' + plan.inflation + '%' : ''}{' '}
         {plan.goal !== null ? '· Goal ' + money(plan.goal, currency) : ''}
         {(['deposit', 'withdrawal'] as const).map((kind) => {
@@ -152,8 +160,14 @@ export function Results({
           )
         })}
       </p>
-      <Metrics plan={plan} projection={p} currency={currency} />
+      <Metrics
+        plan={plan}
+        projection={p}
+        currency={currency}
+        selected={projections.length > 1 ? planName(active) : undefined}
+      />
       <GrowthChart
+        goal={plan.goal}
         projections={projections}
         active={active}
         currency={currency}
@@ -185,7 +199,7 @@ export function Composition({ plan, projection: p, currency }: SummaryProps) {
         ? '< 0.01 years'
         : p.doublingYears.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' years'
   return (
-    <section className="panel composition" aria-label="Portfolio composition">
+    <section className="composition" aria-label="Portfolio composition">
       <h2>{valid ? 'Portfolio composition' : 'Balance reconciliation'}</h2>
       {valid && (
         <>
@@ -265,7 +279,7 @@ export function Comparison({
   currency: Currency
 }) {
   return (
-    <section className="panel comparison">
+    <section className="comparison">
       <h2>Plan comparison</h2>
       <div className="compare-grid">
         {projections.map((p, i) => (
@@ -273,11 +287,11 @@ export function Comparison({
             <h3 style={{ color: `var(--plan-${i})` }}>{planName(i)}</h3>
             <dl>
               {[
+                ['Final balance', money(p.final.closing, currency)],
                 ['Duration', duration(p.final.month)],
                 ['Net annual return', percent(p.netApy)],
                 ['Net invested', money(p.final.invested, currency)],
                 ['Net earnings', money(p.final.earnings, currency)],
-                ['Final balance', money(p.final.closing, currency)],
                 ...(plans[i].inflation === null
                   ? []
                   : [['Purchasing power', money(p.final.real!, currency)]]),
