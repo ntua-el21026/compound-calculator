@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.vercel/
+.env*
+*.local
+*.key
+*.pem
+*.log
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.DS_Store
+.vscode/
+.idea/
