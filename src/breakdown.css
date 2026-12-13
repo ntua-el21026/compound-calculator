@@ -1,0 +1,179 @@
+.breakdown {
+  min-width: 0;
+}
+
+.breakdown-tools,
+.breakdown-pages,
+.breakdown-pages > div,
+.breakdown-pages label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.breakdown-tools {
+  padding: 8px 0 16px;
+}
+
+.breakdown-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-block: 1px solid var(--line);
+}
+
+.breakdown-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.breakdown-scroll table,
+.breakdown-print table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.breakdown-scroll table {
+  font-size: 0.875rem;
+}
+
+.breakdown-scroll tr {
+  background: var(--surface);
+}
+
+.breakdown-scroll thead tr,
+.breakdown-scroll tbody tr:hover {
+  background: var(--subtle);
+}
+
+.breakdown-scroll :is(td, th) {
+  padding: 12px;
+}
+
+.breakdown-scroll tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+
+.breakdown-scroll th {
+  font-weight: 500;
+}
+
+.breakdown-scroll thead th {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  vertical-align: bottom;
+  text-wrap: balance;
+}
+
+.breakdown-scroll tbody {
+  white-space: nowrap;
+}
+
+.breakdown-scroll th:first-child {
+  text-align: left;
+  background: inherit;
+  position: sticky;
+  left: 0;
+  border-right: 1px solid var(--line);
+}
+
+.breakdown-scroll [data-column='closing'] {
+  font-weight: 650;
+}
+
+.breakdown-pages {
+  padding-block: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown-pages select {
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 0 8px;
+  border-radius: 8px;
+  width: auto;
+  cursor: pointer;
+}
+
+.breakdown-pages button.outline {
+  padding: 0;
+}
+
+.breakdown-pages button,
+.breakdown-pages select {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.breakdown-pages button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.breakdown-print {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .breakdown-pages {
+    flex-direction: column;
+  }
+
+  .breakdown-pages > div {
+    width: 100%;
+  }
+
+  .breakdown-tools > * {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+}
+
+@media print {
+  .breakdown {
+    display: none;
+  }
+
+  .breakdown-print {
+    display: block;
+    color: #111;
+  }
+
+  .breakdown-print h2 {
+    break-after: avoid;
+  }
+
+  .breakdown-print > div,
+  .breakdown-print tr {
+    break-inside: avoid;
+  }
+
+  .breakdown-print table {
+    table-layout: fixed;
+    font-size: 8pt;
+    margin-bottom: 12pt;
+  }
+
+  .breakdown-print :is(td, th) {
+    padding: 2pt;
+    overflow-wrap: anywhere;
+    border-bottom: 0.5pt solid #ddd;
+  }
+
+  .breakdown-print thead th {
+    vertical-align: bottom;
+    border-color: #777;
+  }
+
+  .breakdown-print th:first-child {
+    text-align: left;
+  }
+}

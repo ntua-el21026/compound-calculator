@@ -1,0 +1,9 @@
+import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/geist'
+import './styles.css'
+import { initialState } from './state'
+import { App } from './App'
+
+const start = initialState()
+document.documentElement.dataset.theme = start.theme
+createRoot(document.getElementById('root')!).render(<App start={start} />)

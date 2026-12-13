@@ -1,0 +1,316 @@
+import { readFile } from 'node:fs/promises'
+import { AxeBuilder } from '@axe-core/playwright'
+import { expect, test as base, type Page } from '@playwright/test'
+
+// Run the same suite against the static build, preview, or public release.
+// The financial references below come from closed-form annuities, not app code.
+const defaultBalance = '€462,290.03'
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true })
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const balance = (page: Page) => page.getByTestId('balance')
+
+const test = base.extend({
+  page: async ({ page, baseURL }, use) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    page.on('requestfailed', (request) =>
+      errors.push(`Failed ${request.resourceType()} ${new URL(request.url()).pathname}`),
+    )
+    page.on('response', (response) => {
+      if (response.status() >= 400)
+        errors.push(`${response.status()} ${new URL(response.url()).pathname}`)
+    })
+
+    const url = new URL('/', baseURL)
+    if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
+      expect(url.protocol).toBe('https:')
+      if (process.env.PREVIEW !== '1') {
+        expect((await page.context().cookies()).length).toBe(0)
+      }
+    }
+    const response = await page.goto('/')
+    expect(response?.status()).toBe(200)
+    expect(response?.url()).toBe(url.href)
+    await expect(page).toHaveTitle(/Compound/)
+    await expect(page.locator('vite-error-overlay')).toHaveCount(0)
+    await expect(balance(page)).toHaveText(defaultBalance)
+    await use(page)
+    expect(errors).toEqual([])
+  },
+})
+
+async function flows(page: Page, value: 'none' | 'deposit' | 'withdrawal' | 'both') {
+  await button(page, 'Regular contributions').click()
+  await field(page, 'Cash flows').selectOption(value)
+}
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const chart = page.getByTestId('growth-chart')
+  await expect(chart).toBeVisible()
+  expect(await chart.evaluate((svg) => svg.getBoundingClientRect().width)).toBeGreaterThan(150)
+  await expect(chart.locator('path, polyline').first()).toBeAttached()
+}
+
+test('recalculates immediately and preserves amount, currency and theme through reload', async ({
+  page,
+}) => {
+  const initial = field(page, 'Initial investment')
+  await initial.fill('20000')
+  await expect(initial).toBeFocused()
+  await expect(balance(page)).toHaveText('€519,544.21')
+  await field(page, 'Currency').selectOption('USD')
+  await expect(balance(page)).toHaveText('$519,544.21')
+  await button(page, 'Switch to dark mode').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(balance(page)).toHaveText('$519,544.21')
+  await button(page, 'Switch to light mode').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await field(page, 'Currency').selectOption('EUR')
+  await button(page, 'Reset').click()
+  await expect(balance(page)).toHaveText(defaultBalance)
+})
+
+test('handles nominal annual, effective annual and monthly interest with no cash flows', async ({
+  page,
+}) => {
+  await flows(page, 'none')
+  await field(page, 'Initial investment').fill('5000')
+  await field(page, 'Interest rate').fill('5')
+  await field(page, 'Years').fill('5')
+  await expect(balance(page)).toHaveText('€6,416.79')
+  await field(page, 'Compounding').selectOption('1')
+  await expect(balance(page)).toHaveText('€6,381.41')
+  await field(page, 'Rate convention').selectOption('apy')
+  await expect(balance(page)).toHaveText('€6,381.41')
+  await field(page, 'Rate convention').selectOption('monthly')
+  await expect(balance(page)).toHaveText('€93,395.93')
+  await field(page, 'Interest rate').fill('-100')
+  await expect(field(page, 'Interest rate')).toHaveAttribute('aria-invalid', 'true')
+  await expect(balance(page)).toHaveCount(0)
+  await field(page, 'Interest rate').fill('0')
+  await expect(balance(page)).toHaveText('€5,000.00')
+})
+
+test('schedules independent flows and reports unfunded withdrawals without borrowing', async ({
+  page,
+}) => {
+  await field(page, 'Years').fill('1')
+  await field(page, 'Interest rate').fill('0')
+  await flows(page, 'both')
+  await field(page, 'Deposit amount').fill('500')
+  await field(page, 'Deposit frequency').selectOption('4')
+  await field(page, 'Deposit timing').selectOption('begin')
+  await field(page, 'Withdrawal amount').fill('100')
+  await field(page, 'Withdrawal frequency').selectOption('12')
+  await expect(balance(page)).toHaveText('€10,800.00')
+  await field(page, 'Withdrawal amount').fill('2500')
+  await expect(balance(page)).toHaveText('€0.00')
+  await expect(page.locator('main')).toContainText(/deplet|shortfall/i)
+  await page.locator('.breakdown summary').click()
+  const closing = page.getByRole('row').filter({ hasText: 'Year 1' })
+  for (const amount of ['€30,000.00', '€12,000.00', '€18,000.00']) {
+    await expect(closing).toContainText(amount)
+  }
+  await fits(page)
+})
+
+test('distinguishes fees, inflation and goal attainment', async ({ page }) => {
+  await flows(page, 'none')
+  await field(page, 'Years').fill('1')
+  await field(page, 'Rate convention').selectOption('apy')
+  await field(page, 'Interest rate').fill('10')
+  await button(page, 'Advanced settings').click()
+  await field(page, 'Management fee').fill('2')
+  await expect(balance(page)).toHaveText('€10,780.00')
+  await field(page, 'Adjust for inflation').check()
+  await field(page, 'Annual inflation').fill('10')
+  await expect(page.locator('main')).toContainText('€9,800.00')
+  await field(page, 'Set a goal').check()
+  await field(page, 'Target value').fill('10500')
+  await expect(page.locator('main')).toContainText(/reached|achieved/i)
+  await field(page, 'Target value').fill('11000')
+  await expect(page.locator('main')).toContainText('€220.00')
+})
+
+test('compares and restores independently editable plans', async ({ page }) => {
+  await button(page, 'Compare').click()
+  await field(page, 'Interest rate').fill('0')
+  await expect(balance(page)).toHaveText('€160,000.00')
+  await button(page, 'Add plan').click()
+  await field(page, 'Years').fill('0')
+  await expect(balance(page)).toHaveText('€10,000.00')
+  await button(page, 'Plan A').click()
+  await expect(balance(page)).toHaveText(defaultBalance)
+  await page.reload()
+  await button(page, 'Plan B').click()
+  await expect(balance(page)).toHaveText('€160,000.00')
+  await button(page, 'Plan C').click()
+  await expect(balance(page)).toHaveText('€10,000.00')
+  await fits(page)
+})
+
+test('exports every monthly row and reconciles the last page to the headline', async ({ page }) => {
+  const panel = page.locator('.breakdown')
+  await panel.locator('summary').click()
+  await expect(page.getByRole('table', { name: 'Yearly growth in EUR' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Monthly' }).click()
+  await expect(page.getByRole('table', { name: 'Monthly growth in EUR' })).toBeVisible()
+  await expect(panel.locator('tbody tr')).toHaveCount(12)
+  await field(page, 'Go to page').selectOption('26')
+  await expect(panel.locator('tbody tr').last()).toContainText(defaultBalance)
+  const pending = page.waitForEvent('download')
+  await button(page, 'Export CSV').click()
+  const file = await pending
+  expect(file.suggestedFilename()).toBe('compound-monthly-EUR.csv')
+  const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+  expect(rows).toHaveLength(302)
+  expect(rows[0]).toContain('Closing balance (EUR)')
+  expect(rows[1]).toMatch(/^Start,0,/)
+  expect(rows.at(-1)).toMatch(/^Month 300,300,.*?,462290\.03$/)
+  await fits(page)
+})
+
+test('copies a summary and restores a shared plan independently of browser storage', async ({
+  page,
+  browserName,
+}) => {
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(page.url()).origin,
+    })
+  } else {
+    // WebKit does not expose Chromium clipboard permission grants.
+    await page.evaluate(() => {
+      let value = ''
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (s: string) => {
+            value = s
+          },
+          readText: async () => value,
+        },
+      })
+    })
+  }
+  await field(page, 'Initial investment').fill('5000')
+  await expect(balance(page)).toHaveText('€433,662.94')
+  await button(page, 'Share').click()
+  await button(page, 'Copy summary').click()
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  await expect.poll(clipboard).toContain('433,662.94')
+  if (!(await button(page, 'Copy link').isVisible())) await button(page, 'Share').click()
+  await button(page, 'Copy link').click()
+  await expect.poll(clipboard).toContain('#plan=')
+  const url = new URL(await clipboard())
+  expect(url.origin).toBe(new URL(page.url()).origin)
+  expect(url.search).toBe('')
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('about:blank')
+  await page.goto(url.href)
+  await expect(balance(page)).toHaveText('€433,662.94')
+  await page.reload()
+  await expect(balance(page)).toHaveText('€433,662.94')
+})
+
+test('rejects broken imports and recovers from incomplete editing without stale results', async ({
+  page,
+}) => {
+  await page.goto('about:blank')
+  await page.goto('/#plan=invalid!')
+  await expect(balance(page)).toHaveText(defaultBalance)
+  const years = field(page, 'Years')
+  await years.clear()
+  await expect(years).toBeFocused()
+  await expect(years).toHaveAttribute('aria-invalid', 'true')
+  await expect(balance(page)).toHaveCount(0)
+  await years.fill('101')
+  await expect(years).toHaveAccessibleDescription(/100/)
+  await years.fill('0')
+  await field(page, 'Months').fill('1')
+  await expect(balance(page)).toHaveText('€10,558.33')
+})
+
+test('passes automated WCAG checks in light and expanded dark states', async ({ page }) => {
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') {
+      await button(page, 'Switch to dark mode').click()
+      await button(page, 'Advanced settings').click()
+      await page.locator('.breakdown summary').click()
+    }
+    await page.evaluate(() => document.fonts.ready)
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    const findings = violations.map(({ id, nodes }) => ({
+      id,
+      nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+    }))
+    expect.soft(findings, theme).toEqual([])
+  }
+})
+
+for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+  test.describe(`at ${width}px`, () => {
+    const mobile = width < 768
+    test.use({
+      viewport: { width, height: mobile ? 844 : 960 },
+      isMobile: mobile,
+      hasTouch: mobile,
+    })
+    test('fits the chart, editable controls and scrollable breakdown', async ({ page }) => {
+      await fits(page)
+      const rate = field(page, 'Interest rate')
+      if (mobile) await rate.tap()
+      await rate.fill('0')
+      await expect(balance(page)).toHaveText('€160,000.00')
+      await field(page, 'Initial investment').fill('1000000000000')
+      await expect(balance(page)).toHaveText('€1,000,000,150,000.00')
+      await button(page, 'Advanced settings').click()
+      await page.locator('.breakdown summary').click()
+      await expect(page.getByRole('table')).toBeVisible()
+      await fits(page)
+    })
+  })
+}
+
+test('navigates the chart by keyboard and handles a partial last period', async ({ page }) => {
+  await field(page, 'Months').fill('7')
+  const plot = page.getByRole('slider', { name: 'Inspect portfolio by period' })
+  await plot.focus()
+  await plot.press('Home')
+  await expect(plot).toHaveAttribute('aria-valuetext', /Start, Portfolio value €10,000.00/)
+  await plot.press('ArrowRight')
+  await expect(plot).toHaveAttribute('aria-valuetext', /1 year,/)
+  await plot.press('End')
+  await expect(plot).toHaveAttribute('aria-valuetext', /25 years 7 months,/)
+  await expect(page.locator('.readout')).toContainText((await balance(page).textContent())!)
+  await plot.press('Escape')
+  await expect(page.locator('.readout')).toHaveCount(0)
+})
+
+test('custom compounding, continuous growth, escalation and undo work together', async ({
+  page,
+}) => {
+  await field(page, 'Years').fill('2')
+  await field(page, 'Compounding').selectOption('custom')
+  await field(page, 'Periods per year').fill('366')
+  await expect(balance(page)).toHaveCount(0)
+  await field(page, 'Periods per year').fill('17')
+  await expect(balance(page)).toBeVisible()
+  await field(page, 'Compounding').selectOption('continuous')
+  await field(page, 'Interest rate').fill('0')
+  await button(page, 'Regular contributions').click()
+  await field(page, 'Deposit change type').selectOption('fixed')
+  await field(page, 'Annual deposit change').fill('-100')
+  await expect(balance(page)).toHaveText('€20,800.00')
+  await button(page, 'Reset').click()
+  await expect(balance(page)).toHaveText(defaultBalance)
+  await button(page, 'Undo').click()
+  await expect(balance(page)).toHaveText('€20,800.00')
+})
