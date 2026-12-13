@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useState } from 'react'
+import { usePrinting } from '../usePrinting'
 import { ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { columnsFor, downloadCsv, periodLabel } from '../breakdown'
 import type { Projection, Row } from '../finance'
@@ -122,24 +122,7 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
 export function Breakdown({ projection, currency, mode, onMode }: Props) {
   const rows = projection[mode]
   const [open, setOpen] = useState(false)
-  const [printing, setPrinting] = useState(false)
-  useEffect(() => {
-    // Print every row even if the native disclosure is closed. Keep large
-    // schedules out of the DOM during interactive edits and preserve page state.
-    function beforePrint() {
-      flushSync(() => setPrinting(true))
-    }
-    function afterPrint() {
-      setPrinting(false)
-    }
-    window.addEventListener('beforeprint', beforePrint)
-    window.addEventListener('afterprint', afterPrint)
-    return () => {
-      window.removeEventListener('beforeprint', beforePrint)
-      window.removeEventListener('afterprint', afterPrint)
-    }
-  }, [])
-
+  const printing = usePrinting()
   const columns = columnsFor(rows)
   return (
     <>

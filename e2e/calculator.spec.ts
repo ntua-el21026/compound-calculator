@@ -324,3 +324,34 @@ test('custom compounding, continuous growth, escalation and undo work together',
   await button(page, 'Undo').click()
   await expect(balance(page)).toHaveText('€20,800.00')
 })
+
+test('prints all reporting rows and fits the chart before the next resize callback', async ({
+  page,
+}) => {
+  await page.emulateMedia({ media: 'print' })
+  const result = await page.evaluate(() => {
+    // Print pagination can change the containing box without allowing an
+    // intervening ResizeObserver callback. Measure in the same frame.
+    const plot = document.querySelector<HTMLElement>('.plot')!
+    plot.style.cssText = 'flex:none;width:590px;height:210px;min-height:0'
+    window.dispatchEvent(new Event('beforeprint'))
+    const svg = plot.querySelector('svg')!
+    const area = svg.getBoundingClientRect()
+    const dot = svg.querySelector('circle')!.getBoundingClientRect()
+    const labels = Array.from(svg.querySelectorAll('text'), (t) => t.getBoundingClientRect())
+    return {
+      endOffset: Math.abs(dot.x + dot.width / 2 - area.right),
+      lastLabel: Math.max(...labels.map((t) => t.bottom)),
+      firstLabel: Math.min(...labels.map((t) => t.left)),
+      legend: document.querySelector('.legend')!.getBoundingClientRect().top,
+    }
+  })
+  expect(result.endOffset).toBeLessThan(1)
+  expect(result.firstLabel).toBeGreaterThan(0)
+  expect(result.lastLabel).toBeLessThan(result.legend)
+  const closes = page.locator('.breakdown-print [data-column="closing"]')
+  await expect(closes).toHaveCount(26)
+  await expect(closes.last()).toHaveText(defaultBalance)
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+  await expect(closes).toHaveCount(0)
+})

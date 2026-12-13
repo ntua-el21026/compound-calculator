@@ -38,34 +38,36 @@
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
 }
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --canvas: #0c1218;
-  --surface: #141d25;
-  --subtle: #1c2933;
-  --ink: #f0f5fa;
-  --muted: #bbcad5;
-  --soft: #a0b1c2;
-  --line: #2c3944;
-  --border: #455666;
-  --grid: #33434f;
-  --axis: #607580;
-  --accent: #56dfab;
-  --on-accent: #082b20;
-  --positive: #58deac;
-  --hover: #7decc1;
-  --active: #123b33;
-  --danger: #ff968d;
-  --warning: #362b20;
-  --warn-ink: #ffc382;
-  --plan-0: #42d99a;
-  --plan-1: #9fb3ff;
-  --plan-2: #df9fff;
-  --capital: #82b0f1;
-  --bar-start: #168262;
-  --bar-mid: #3bc890;
-  --bar-end: #9ceac4;
-  --shadow: none;
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --canvas: #0c1218;
+    --surface: #141d25;
+    --subtle: #1c2933;
+    --ink: #f0f5fa;
+    --muted: #bbcad5;
+    --soft: #a0b1c2;
+    --line: #2c3944;
+    --border: #455666;
+    --grid: #33434f;
+    --axis: #607580;
+    --accent: #56dfab;
+    --on-accent: #082b20;
+    --positive: #58deac;
+    --hover: #7decc1;
+    --active: #123b33;
+    --danger: #ff968d;
+    --warning: #362b20;
+    --warn-ink: #ffc382;
+    --plan-0: #42d99a;
+    --plan-1: #9fb3ff;
+    --plan-2: #df9fff;
+    --capital: #82b0f1;
+    --bar-start: #168262;
+    --bar-mid: #3bc890;
+    --bar-end: #9ceac4;
+    --shadow: none;
+  }
 }
 * {
   box-sizing: border-box;
@@ -1253,8 +1255,7 @@ footer {
   }
 }
 @media print {
-  :root,
-  :root[data-theme='dark'] {
+  :root {
     --surface: #fff;
     --ink: #121820;
     --canvas: #fff;
@@ -1304,10 +1305,12 @@ footer {
   .headline {
     font-size: 32pt !important;
   }
-  .plot {
-    min-height: 160pt;
+  .growth .plot {
+    min-height: 210px;
+    height: 210px;
   }
-  .chart {
+  .growth .chart {
+    margin: 24px 12px 42px 76px !important;
     break-inside: avoid;
   }
   .parts,

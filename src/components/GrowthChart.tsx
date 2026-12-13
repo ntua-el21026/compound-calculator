@@ -3,6 +3,7 @@ import { chartData, xLabels } from '../chart'
 import { money, duration, symbol, type Mode, type Currency } from '../format'
 import type { Projection } from '../finance'
 import { PeriodSwitch } from './Controls'
+import { usePrinting } from '../usePrinting'
 import '../chart.css'
 
 interface Props {
@@ -28,7 +29,8 @@ export function GrowthChart({ projections, active, currency, mode, onMode }: Pro
   }, [])
   const data = useMemo(() => chartData(projections, active, mode), [projections, active, mode])
   const { lines, months, ticks, fill } = data
-  const { width, height } = size
+  const printing = usePrinting()
+  const { width, height } = printing ? { width: 600, height: 210 } : size
   const end = months[months.length - 1]
   const bottom = ticks[0],
     top = ticks[ticks.length - 1]
@@ -114,7 +116,14 @@ export function GrowthChart({ projections, active, currency, mode, onMode }: Pro
             }
           }}
         >
-          <svg data-testid="growth-chart" width="100%" height="100%" aria-hidden="true">
+          <svg
+            data-testid="growth-chart"
+            viewBox={`0 0 ${width} ${height}`}
+            preserveAspectRatio="none"
+            width="100%"
+            height="100%"
+            aria-hidden="true"
+          >
             <defs>
               <linearGradient id={id} x1="0%" x2="0%" y1="0%" y2="100%">
                 <stop offset="0%" stopColor="var(--bar-mid)" stopOpacity=".32" />
@@ -182,7 +191,7 @@ export function GrowthChart({ projections, active, currency, mode, onMode }: Pro
                 </g>
               )
             })}
-            {cursor !== null && (
+            {!printing && cursor !== null && (
               <g>
                 <line
                   x1={x(month)}
@@ -206,7 +215,7 @@ export function GrowthChart({ projections, active, currency, mode, onMode }: Pro
               </g>
             )}
           </svg>
-          {cursor !== null && (
+          {!printing && cursor !== null && (
             <div
               className="readout"
               aria-hidden="true"
