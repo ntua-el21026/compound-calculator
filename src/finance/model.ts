@@ -66,5 +66,6 @@ export interface Projection {
   netApy: number
   doublingYears: number | null
   goalMonth: number | null
+  goalShortfall: number | null
   depletionYears: number | null
 }

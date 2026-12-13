@@ -245,6 +245,7 @@ describe('cash flow timeline', () => {
       }),
     )
     expect(result.goalMonth).toBe(5)
+    expect(result.goalShortfall).toBe(400)
     expect(result.final.closing).toBe(100)
     expect(calculate(plan({ goal: 2000 })).goalMonth).toBeNull()
     expect(calculate(plan({ goal: 1050, deposit: flow({ timing: 'begin' }) })).goalMonth).toBe(1)
@@ -364,15 +365,15 @@ describe('fees, purchasing power and reports', () => {
 
 describe('precision at financial boundaries', () => {
   it('avoids false shortfalls, missed depletion and delayed goals with decimal payments', () => {
-    for (const amount of [0.1, 0.3, 1.11, 4.14, 8.35]) {
+    for (const amount of [0.1, 0.3, 1.11, 4.14, 8.35, 100.6]) {
       const principal = Number((amount * 12).toFixed(2))
       const result = calculate(plan({ initial: principal, withdrawal: flow({ amount }) }))
       expect(result.depletionYears).toBe(1)
       expect(result.final.closing).toBe(0)
       expect(result.final.totalShortfall).toBe(0)
-      expect(
-        calculate(plan({ initial: 0, deposit: flow({ amount }), goal: principal })).goalMonth,
-      ).toBe(12)
+      const projection = calculate(plan({ initial: 0, deposit: flow({ amount }), goal: principal }))
+      expect(projection.goalMonth).toBe(12)
+      expect(projection.goalShortfall).toBe(0)
     }
   })
 

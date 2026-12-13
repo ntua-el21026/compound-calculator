@@ -13,6 +13,9 @@ export function Metrics({ plan, projection: p, currency }: SummaryProps) {
   const { final: f } = p
   const fmt = (n: number) => money(n, currency)
   const value = fmt(f.closing)
+  const gap = p.goalShortfall
+  const gapLabel =
+    gap && fmt(gap) === fmt(0) ? '<' + fmt(currency === 'JPY' ? 1 : 0.01) : fmt(gap ?? 0)
   const [whole, cents] = value.split('.')
   const gain = f.earnings > 0 && fmt(f.earnings) !== fmt(0)
   return (
@@ -64,9 +67,9 @@ export function Metrics({ plan, projection: p, currency }: SummaryProps) {
                 : p.goalMonth === 0
                   ? 'Goal reached at the start'
                   : 'Goal reached after ' + duration(p.goalMonth)}
-              {p.goalMonth === null && <b>{fmt(Math.max(0, plan.goal - f.closing))}</b>}
-              {p.goalMonth !== null && f.closing < plan.goal && (
-                <> · Ends {fmt(plan.goal - f.closing)} below target</>
+              {p.goalMonth === null && <b>{gapLabel}</b>}
+              {p.goalMonth !== null && gap !== null && gap > 0 && (
+                <> · Ends {gapLabel} below target</>
               )}
             </p>
           )}

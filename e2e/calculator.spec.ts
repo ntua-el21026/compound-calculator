@@ -148,6 +148,22 @@ test('distinguishes fees, inflation and goal attainment', async ({ page }) => {
   await expect(page.locator('main')).toContainText('€220.00')
 })
 
+test('reports consistent goals at decimal payment boundaries', async ({ page }) => {
+  await field(page, 'Initial investment').fill('0')
+  await field(page, 'Interest rate').fill('0')
+  await field(page, 'Years').fill('1')
+  await button(page, 'Regular contributions').click()
+  await field(page, 'Deposit amount').fill('100.60')
+  await button(page, 'Advanced settings').click()
+  await field(page, 'Set a goal').check()
+  await field(page, 'Target value').fill('1207.20')
+  await expect(page.locator('.outcomes')).toHaveText('Goal reached after 1 year')
+  await field(page, 'Target value').fill('1207.21')
+  await expect(page.locator('.outcomes')).toHaveText('Goal shortfall €0.01')
+  await field(page, 'Currency').selectOption('JPY')
+  await expect(page.locator('.outcomes')).toHaveText('Goal shortfall <¥1')
+})
+
 test('compares and restores independently editable plans', async ({ page }) => {
   await button(page, 'Compare').click()
   await field(page, 'Interest rate').fill('0')

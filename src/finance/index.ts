@@ -126,6 +126,7 @@ export function calculate(plan: Plan): Projection {
   const net = new Sum()
   let depletionYears: number | null = null
   let goalMonth: number | null = null
+  let goalShortfall: number | null = null
   let lastPayment = 0
   const monthly: Row[] = []
   const yearly: Row[] = []
@@ -207,9 +208,10 @@ export function calculate(plan: Plan): Projection {
     }
     monthly.push(report(snapshot, monthly.at(-1)))
     if (tick % year === 0 || tick === horizon) yearly.push(report(snapshot, yearly.at(-1)))
-    if (plan.goal !== null && goalMonth === null) {
+    if (plan.goal !== null) {
       const roundoff = tick === 0 ? 0 : 2 * Number.EPSILON * closing
-      if (closing + roundoff >= plan.goal) goalMonth = snapshot.month
+      goalShortfall = closing + roundoff >= plan.goal ? 0 : plan.goal - closing
+      if (!goalShortfall) goalMonth ??= snapshot.month
     }
   }
 
@@ -245,6 +247,7 @@ export function calculate(plan: Plan): Projection {
     netApy: Math.expm1(netRate) * 100,
     doublingYears: plan.initial > 0 && netRate > 0 && Number.isFinite(doubling) ? doubling : null,
     goalMonth,
+    goalShortfall,
     depletionYears,
   }
 }
