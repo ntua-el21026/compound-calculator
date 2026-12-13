@@ -1,8 +1,16 @@
 # Compound
 
-[Open Compound](https://compound-projection.vercel.app/) · [Vercel dashboard](https://vercel.com/michael-peppas-projects/compound-growth-lab)
+[Open Compound](https://compound-projection.vercel.app/)
 
-A browser-local investment calculator for exploring fixed assumptions. The projected balance, net investment, and earnings sit above the timeline. For positive balances with nonnegative components, the ring shows the share of the balance attributable to net earnings. Type a value or drag a slider to recalculate. **Cash flows** opens the deposit and withdrawal schedules. **Advanced settings** controls the fee, inflation, and goal. **Compare** duplicates the selected plan. Up to three plans can be edited independently. Hover, touch, or use the arrow keys on the chart. Home and End jump to the first and last observations. **Monthly** uses elapsed months on the axis and gives each month its own inspection point. **Yearly** returns to years and includes the final partial year. The growth table, full CSV, and print view use the selected reporting interval.
+Compound is a compound interest calculator built with React, TypeScript, and Vite. Model deposits and withdrawals, see how fees and inflation affect your balance, and compare up to three investment plans. Calculations run in your browser without an account or a backend.
+
+## Using the calculator
+
+- Type a value or drag a slider to recalculate. The ring shows the share of the final balance attributable to earnings when both components are nonnegative and the balance is positive.
+- Open **Cash flows** to set deposit and withdrawal schedules. Open **Advanced settings** to adjust fees, inflation, and the target balance. Each section expands in place and retains your values when closed.
+- Select **Compare** to copy the active plan, then edit each plan independently. The report below the comparison follows the selected plan.
+- Choose **Monthly** for elapsed months or **Yearly** for years and the final partial year. Hover, touch, or use the arrow keys to inspect a point. Home and End jump to the first and last observations.
+- Use **Share** to copy a plan link or a summary, export a CSV, or print a report. The table, CSV, and print view use the selected reporting interval.
 
 The chart separates net invested capital from earnings when both are nonnegative throughout the displayed series. Signed results and comparisons use separate lines or grouped bars. For different horizons, the yearly chart includes each plan’s final month and the actual monthly closes of plans still running then. Narrow bar charts show their sampling interval and keep all endpoints. Chart inspection still includes every reporting point. The line view, CSV, and printed tables do not sample the data.
 
@@ -60,9 +68,9 @@ These are deterministic illustrations. The model omits taxes, market uncertainty
 
 ## Releases
 
-The private GitHub repository is linked to the Vercel project `compound-growth-lab`. Keep `main` as the production branch. Branch pushes and pull requests get preview deployments. The stable address is assigned to the project, independent of each build's generated URL. Keep the existing project and domain when updating.
+The [GitHub repository](https://github.com/ntua-el21026/compound-calculator) is linked to the Vercel project `compound-growth-lab`. Keep `main` as the production branch. Branch pushes and pull requests get preview deployments. The stable address is assigned to the project, independent of each build's generated URL. Keep the existing project and domain when updating.
 
-GitHub Actions runs `Compound quality` on pushes and pull requests using read-only checkout permissions. Vercel separately runs `npm ci` and the same `npm run check` before it can serve `dist/`. A failed gate stops the build. The Git workflow does not depend on the ignored local `.vercel/` directory.
+GitHub Actions workflows are disabled. Vercel runs `npm ci` and `npm run check` before it can serve `dist/`. A failed gate stops the build. The Git workflow does not depend on the ignored local `.vercel/` directory.
 
 From an authorized checkout, make a topic branch and review its preview before merging. For example, after committing on a branch named `update` and pushing it, run
 
@@ -72,7 +80,7 @@ git pull --ff-only origin main
 git merge --ff-only update
 npm run check
 git push origin main
-gh run list --branch main --limit 1
+gh api repos/{owner}/{repo}/commits/main/status --jq '.statuses[] | [.context, .state]'
 ```
 
 After the matching deployment is Ready, run the `BASE_URL` suite above. To recover from a faulty release, revert the affected change in Git, run the same checks, and push the verified revert. No new Vercel project or domain is needed.

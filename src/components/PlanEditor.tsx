@@ -324,16 +324,62 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             <option value="custom">Custom</option>
           </Select>
         </div>
+        {(custom || p.convention !== 'apr') && (
+          <div className="custom">
+            {custom && (
+              <>
+                <label htmlFor="custom">Periods per year</label>
+                <Numeric
+                  id="custom"
+                  label="Periods per year"
+                  integer
+                  value={Number(p.compound)}
+                  error={errors.compound}
+                  onChange={(compound) => set({ compound })}
+                />
+              </>
+            )}
+            {p.convention !== 'apr' && (
+              <p className="note">
+                The effective return is fixed. Changing compounding leaves the projection unchanged.
+              </p>
+            )}
+          </div>
+        )}
         <button
           aria-expanded={showFlows}
+          aria-controls={showFlows ? 'cash-flow-settings' : undefined}
           className={unusual ? 'configured' : ''}
           onClick={() => setExpanded(!showFlows)}
         >
           <ArrowDownUp size={19} aria-hidden="true" />
           Cash flows <ChevronDown size={17} aria-hidden="true" />
         </button>
+        {showFlows && (
+          <div id="cash-flow-settings" className="expand cash">
+            <div className="flow-select">
+              <label htmlFor="flow">Flow type</label>
+              <Select id="flow" label="Flow type" value={flowType} onChange={selectFlows}>
+                <option value="none">None</option>
+                <option value="deposit">Deposits</option>
+                <option value="withdrawal">Withdrawals</option>
+                <option value="both">Both</option>
+              </Select>
+            </div>
+            {(['deposit', 'withdrawal'] as const).map(
+              (k) => p[k] && <Schedule key={k} {...paymentProps(k, p[k])} secondary={kind !== k} />,
+            )}
+            {primary && (
+              <p className="note">
+                Use negative changes for decreases. Adjustments apply to periods starting on or
+                after each anniversary.
+              </p>
+            )}
+          </div>
+        )}
         <button
           aria-expanded={showAdvanced}
+          aria-controls={showAdvanced ? 'advanced-settings' : undefined}
           aria-label="Advanced settings"
           className={hasAdvanced ? 'configured' : ''}
           onClick={() => setAdvanced(!showAdvanced)}
@@ -341,117 +387,73 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           <SlidersHorizontal size={19} aria-hidden="true" />
           Advanced settings <ChevronDown size={17} aria-hidden="true" />
         </button>
-      </div>
-      {(custom || p.convention !== 'apr') && (
-        <div className="custom">
-          {custom && (
-            <>
-              <label htmlFor="custom">Periods per year</label>
+        {showAdvanced && (
+          <div id="advanced-settings" className="expand advanced">
+            <div>
+              <div className="label-line">
+                <label htmlFor="fee">Annual management fee</label>
+                <Hint label="About fees">
+                  A 1% fee multiplies the annual growth factor by 0.99. We apply the equivalent
+                  reduction between each pair of cash flows.
+                </Hint>
+              </div>
               <Numeric
-                id="custom"
-                label="Periods per year"
-                integer
-                value={Number(p.compound)}
-                error={errors.compound}
-                onChange={(compound) => set({ compound })}
-              />
-            </>
-          )}
-          {p.convention !== 'apr' && (
-            <p className="note">
-              The effective return is fixed. Changing compounding leaves the projection unchanged.
-            </p>
-          )}
-        </div>
-      )}
-      {showFlows && (
-        <div className="expand cash">
-          <div className="flow-select">
-            <label htmlFor="flow">Cash flows</label>
-            <Select id="flow" label="Cash flows" value={flowType} onChange={selectFlows}>
-              <option value="none">None</option>
-              <option value="deposit">Deposits</option>
-              <option value="withdrawal">Withdrawals</option>
-              <option value="both">Both</option>
-            </Select>
-          </div>
-          {(['deposit', 'withdrawal'] as const).map(
-            (k) => p[k] && <Schedule key={k} {...paymentProps(k, p[k])} secondary={kind !== k} />,
-          )}
-          {primary && (
-            <p className="note">
-              Use negative changes for decreases. Adjustments apply to periods starting on or after
-              each anniversary.
-            </p>
-          )}
-        </div>
-      )}
-      {showAdvanced && (
-        <div className="expand advanced">
-          <div>
-            <div className="label-line">
-              <label htmlFor="fee">Annual management fee</label>
-              <Hint label="About fees">
-                A 1% fee multiplies the annual growth factor by 0.99. We apply the equivalent
-                reduction between each pair of cash flows.
-              </Hint>
-            </div>
-            <Numeric
-              id="fee"
-              label="Management fee"
-              suffix="%"
-              value={p.fee}
-              error={errors.fee}
-              onChange={(fee) => set({ fee })}
-            />
-          </div>
-          <div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={p.inflation !== null}
-                onChange={(e) => set({ inflation: e.target.checked ? 2 : null })}
-              />
-              Adjust for inflation
-            </label>
-            {p.inflation !== null ? (
-              <Numeric
-                signed
-                id="inflation"
-                label="Annual inflation"
-                value={p.inflation}
+                id="fee"
+                label="Management fee"
                 suffix="%"
-                error={errors.inflation}
-                onChange={(inflation) => set({ inflation })}
+                value={p.fee}
+                error={errors.fee}
+                onChange={(fee) => set({ fee })}
               />
-            ) : (
-              <p className="note">Show purchasing power in today's money.</p>
-            )}
+            </div>
+            <div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={p.inflation !== null}
+                  onChange={(e) => set({ inflation: e.target.checked ? 2 : null })}
+                />
+                Adjust for inflation
+              </label>
+              {p.inflation !== null ? (
+                <Numeric
+                  signed
+                  id="inflation"
+                  label="Annual inflation"
+                  value={p.inflation}
+                  suffix="%"
+                  error={errors.inflation}
+                  onChange={(inflation) => set({ inflation })}
+                />
+              ) : (
+                <p className="note">Show purchasing power in today's money.</p>
+              )}
+            </div>
+            <div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={p.goal !== null}
+                  onChange={(e) => set({ goal: e.target.checked ? 500000 : null })}
+                />
+                Set a goal
+              </label>
+              {p.goal !== null ? (
+                <Numeric
+                  id="goal"
+                  label="Target value"
+                  value={p.goal}
+                  prefix={unit}
+                  error={errors.goal}
+                  onChange={(goal) => set({ goal })}
+                />
+              ) : (
+                <p className="note">Find the first month you reach a target.</p>
+              )}
+            </div>
           </div>
-          <div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={p.goal !== null}
-                onChange={(e) => set({ goal: e.target.checked ? 500000 : null })}
-              />
-              Set a goal
-            </label>
-            {p.goal !== null ? (
-              <Numeric
-                id="goal"
-                label="Target value"
-                value={p.goal}
-                prefix={unit}
-                error={errors.goal}
-                onChange={(goal) => set({ goal })}
-              />
-            ) : (
-              <p className="note">Find the first month you reach a target.</p>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   )
 }

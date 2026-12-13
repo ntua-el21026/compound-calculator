@@ -533,8 +533,7 @@ svg {
   }
 }
 .plan-report {
-  margin: 14px 0 4px;
-  font-size: 17px;
+  font-size: clamp(17px, 1.45vw, 21px);
 }
 @media screen {
   .headline {
@@ -566,6 +565,9 @@ svg {
   .details,
   .comparison {
     margin-top: var(--gap);
+  }
+  .details:has(> .plan-report) {
+    padding-top: clamp(20px, var(--edge), 30px);
   }
   .method summary {
     border-bottom: 0;

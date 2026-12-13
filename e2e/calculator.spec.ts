@@ -55,7 +55,7 @@ const test = base.extend({
 
 async function flows(page: Page, value: 'none' | 'deposit' | 'withdrawal' | 'both') {
   await button(page, 'Cash flows').click()
-  await field(page, 'Cash flows').selectOption(value)
+  await field(page, 'Flow type').selectOption(value)
 }
 
 async function fits(page: Page) {
@@ -418,6 +418,65 @@ for (const width of [320, 390, 768, 1024, 1440, 1920]) {
           await help.tap()
           await expect(tooltip).toBeHidden()
         }
+      })
+    }
+    if ([390, 768, 1440].includes(width)) {
+      test('expands plan settings in place and preserves each section independently', async ({
+        page,
+      }) => {
+        const cash = button(page, 'Cash flows')
+        const advanced = button(page, 'Advanced settings')
+        const flowsPanel = page.locator('.editor .cash')
+        const advancedPanel = page.locator('.editor .advanced')
+        const fee = field(page, 'Management fee')
+        await cash.click()
+        await expect(flowsPanel.getByRole('combobox', { name: 'Flow type' })).toBeVisible()
+        await expect(advancedPanel).toBeHidden()
+        await field(page, 'Flow type').selectOption('both')
+        await field(page, 'Withdrawal amount').fill('125')
+        await advanced.click()
+        await fee.fill('0.75')
+
+        for (const [toggle, panel] of [
+          [cash, flowsPanel],
+          [advanced, advancedPanel],
+        ]) {
+          await expect(panel).toBeVisible()
+          await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+          await expect(toggle).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!)
+        }
+        // Check both reading order and placement, including the next toggle.
+        const sections = [cash, flowsPanel, advanced, advancedPanel]
+        for (let i = 1; i < sections.length; i++) {
+          const previous = await sections[i - 1].elementHandle()
+          const inOrder = await sections[i].evaluate(
+            (current, above) =>
+              Boolean(above.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+              above.getBoundingClientRect().bottom <= current.getBoundingClientRect().top,
+            previous,
+          )
+          expect(inOrder).toBe(true)
+        }
+
+        await cash.click()
+        await expect(flowsPanel).toBeHidden()
+        await expect(fee).toBeVisible()
+        await cash.click()
+        await advanced.click()
+        await expect(advancedPanel).toBeHidden()
+        await expect(field(page, 'Withdrawal amount')).toHaveValue('125')
+        await advanced.click()
+        await expect(fee).toHaveValue('0.75')
+
+        await button(page, 'Compare').click()
+        const report = page.locator('.details .plan-report')
+        await expect(report).toBeVisible()
+        const inset = await report.evaluate(
+          (heading) =>
+            heading.getBoundingClientRect().top -
+            heading.closest('.details')!.getBoundingClientRect().top,
+        )
+        expect(inset).toBeGreaterThanOrEqual(16)
       })
     }
     if (width === 390 || width === 1440) {
