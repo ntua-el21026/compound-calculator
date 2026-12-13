@@ -37,6 +37,16 @@ const test = base.extend({
     await expect(page).toHaveTitle(/Compound/)
     await expect(page.locator('vite-error-overlay')).toHaveCount(0)
     await expect(balance(page)).toHaveText(defaultBalance)
+    // Resolve lazy font and image requests before tests that immediately navigate away.
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await Promise.all(Array.from(document.images, (image) => image.decode()))
+    })
+    expect(
+      await page.evaluate(() =>
+        Array.from(document.fonts).some((font) => font.status === 'loaded'),
+      ),
+    ).toBe(true)
     await use(page)
     expect(errors).toEqual([])
   },
