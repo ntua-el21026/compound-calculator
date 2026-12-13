@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownUp, Layers, RotateCcw, Settings, Plus } from 'lucide-react'
+import { ArrowDownUp, Layers, RotateCcw, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react'
 import { type Plan, type Flow, defaultPlan } from '../finance'
 import { symbol, type Currency } from '../format'
 import { Hint, Numeric, Select, Slider } from './Controls'
@@ -163,6 +163,13 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
         <span>Projected balance</span>
         <strong>{balance}</strong>
       </div>
+      <div className="editor-title">
+        <h2>Investment plan</h2>
+        <button className="reset" onClick={onReset}>
+          <RotateCcw size={15} aria-hidden="true" />
+          Reset
+        </button>
+      </div>
       <div className="inputs">
         <div className="knob">
           <label htmlFor="initial">Initial investment</label>
@@ -323,7 +330,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           onClick={() => setExpanded(!showFlows)}
         >
           <ArrowDownUp size={19} aria-hidden="true" />
-          Cash flows
+          Cash flows <ChevronDown size={17} aria-hidden="true" />
         </button>
         <button
           aria-expanded={showAdvanced}
@@ -331,12 +338,8 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           className={hasAdvanced ? 'configured' : ''}
           onClick={() => setAdvanced(!showAdvanced)}
         >
-          <Settings size={19} aria-hidden="true" />
-          Advanced settings
-        </button>
-        <button className="reset" onClick={onReset}>
-          <RotateCcw size={18} aria-hidden="true" />
-          Reset
+          <SlidersHorizontal size={19} aria-hidden="true" />
+          Advanced settings <ChevronDown size={17} aria-hidden="true" />
         </button>
       </div>
       {(custom || p.convention !== 'apr') && (

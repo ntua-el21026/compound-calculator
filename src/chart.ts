@@ -1,5 +1,5 @@
 import type { Projection } from './finance'
-import { planName, type Mode } from './format'
+import { duration, planName, type Mode } from './format'
 
 export interface Series {
   label: string
@@ -75,9 +75,15 @@ export function chartData(
   }
 }
 
-export function xLabels(max: number, narrow: boolean) {
+export function xLabels(max: number, narrow: boolean, mode: Mode = 'yearly') {
   const count = narrow ? 3 : 5
-  const options = [1, 2, 3, 4, 6, 9, 12, 24, 36, 48, 60, 72, 120, 180, 240, 300, 360, 480, 600]
+  const options =
+    mode === 'monthly'
+      ? [
+          1, 2, 3, 4, 6, 9, 12, 18, 24, 30, 36, 48, 60, 72, 90, 100, 120, 150, 180, 200, 240, 300,
+          400, 600,
+        ]
+      : [1, 2, 3, 4, 6, 9, 12, 24, 36, 48, 60, 72, 120, 180, 240, 300, 360, 480, 600]
   const step = options.find((n) => n * count >= max) ?? 600
   const labels = [0]
   for (let m = step; m < max - step * 0.52; m += step) labels.push(m)
@@ -89,6 +95,45 @@ export function timeLabel(month: number) {
   if (!month) return 'Start'
   const years = Math.floor(month / 12)
   return [years ? years + 'y' : '', month % 12 ? (month % 12) + 'm' : ''].filter(Boolean).join(' ')
+}
+
+export function inspectionLabel(month: number, mode: Mode) {
+  if (mode === 'yearly') return month ? duration(month) : 'Start'
+  if (month === 0) return 'Month 0 (Start)'
+  return month < 12 ? `Month ${month}` : `Month ${month} (${duration(month)})`
+}
+
+// Reserve the two inward-facing endpoint labels before fitting centered ticks.
+// Only thin axis text. Both chart styles keep every observation inspectable.
+export function timeTicks(end: number, mode: Mode, span: number) {
+  const monthly = mode === 'monthly'
+  const label = (month: number) => (monthly ? `${month} mo` : timeLabel(month))
+  const candidates = xLabels(end, span < (monthly ? 430 : 290), mode)
+  const charWidth = span < 430 ? 8 : 10
+  const gap = 9
+  const rightLimit = span - label(end).length * charWidth - gap
+  let previousRight = label(0).length * charWidth
+  const ticks = candidates.flatMap((month) => {
+    const text = label(month)
+    if (month && month !== end) {
+      const center = (month / end) * span
+      const half = (text.length * charWidth) / 2
+      if (center - half < previousRight + gap || center + half > rightLimit) return []
+      previousRight = center + half
+    }
+    return [{ month, text }]
+  })
+  // When there is room for only one interior label, use the nearest
+  // reporting period to the midpoint instead of an off-centre first tick.
+  if (ticks.length === 3) {
+    const step = monthly || end < 24 ? 1 : 12
+    const month = Math.round(end / (step * 2)) * step
+    const center = (month / end) * span
+    const half = (label(month).length * charWidth) / 2
+    if (center - half >= label(0).length * charWidth + gap && center + half <= rightLimit)
+      ticks[1] = { month, text: label(month) }
+  }
+  return ticks
 }
 
 export function nearestPeriod(months: number[], time: number) {

@@ -1,12 +1,18 @@
 .growth {
   min-width: 0;
-  margin-top: clamp(20px, 3.4vh, 36px);
+  margin-top: clamp(22px, 3.2svh, 38px);
+  border-top: 1px solid var(--line);
+  padding-top: clamp(18px, 2.5svh, 32px);
   position: relative;
 }
 .chart-toolbar,
 .chart-shape {
   display: flex;
   align-items: center;
+}
+.chart-toolbar h2 {
+  margin-right: auto;
+  font-size: clamp(18px, 1.42vw, 22px);
 }
 .chart-toolbar {
   flex-wrap: wrap;
@@ -50,13 +56,13 @@
 }
 .chart {
   display: flex;
-  margin: clamp(20px, 2.4vh, 28px) 0 0;
+  margin: clamp(20px, 2.4svh, 28px) 0 0;
   padding-bottom: 30px;
 }
 .plot {
   flex: 1;
   position: relative;
-  min-height: clamp(235px, 30vh, 370px);
+  min-height: clamp(216px, 27.5svh, 348px);
   user-select: none;
   -webkit-user-select: none;
   cursor: crosshair;
@@ -74,17 +80,9 @@
 }
 .plot text {
   fill: var(--muted);
-  font-size: clamp(12px, 1.04vw, 15px);
+  font-size: clamp(12px, 0.94vw, 14px);
   font-weight: 450;
   font-variant-numeric: tabular-nums;
-}
-.plot .engraving {
-  opacity: 0.51;
-}
-@media screen {
-  [data-theme='dark'] .plot .engraving {
-    opacity: 0.99;
-  }
 }
 .growth .legend,
 .growth .legend span {
@@ -95,12 +93,11 @@
 .growth .legend {
   column-gap: 22px;
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: 19px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
 }
-.growth h2.chart-hidden,
 .growth p.chart-hidden {
   position: absolute;
   inline-size: 1px;
@@ -108,17 +105,6 @@
   overflow: hidden;
   white-space: nowrap;
   clip-path: inset(50%);
-}
-@media screen {
-  .growth .legend.chart-hidden {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    white-space: nowrap;
-    clip-path: inset(50%);
-    margin: 0;
-  }
 }
 .readout {
   pointer-events: none;
@@ -150,7 +136,8 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-@media (prefers-reduced-motion: no-preference) {
+@media screen and (prefers-reduced-motion: no-preference) {
+  .time-axis,
   .readout {
     animation: chart-focus 0.12s ease-out;
   }
@@ -174,19 +161,20 @@
 }
 @media (max-width: 720px) {
   .growth {
-    margin-top: 20px;
+    margin-top: 17px;
+    padding-top: 14px;
   }
   .chart {
     margin-top: 19px;
   }
   .plot {
-    min-height: clamp(155px, 22vh, 235px);
+    min-height: clamp(150px, 20svh, 225px);
   }
   .plot text {
     font-size: 12px;
   }
   .chart-toolbar {
-    column-gap: 13px;
+    column-gap: 10px;
   }
   .chart-shape {
     padding-left: 12px;
@@ -207,6 +195,21 @@
 @media (max-width: 640px) {
   .chart-shape button {
     min-height: 38px;
+  }
+}
+@media screen and (max-width: 540px) {
+  .chart-toolbar h2 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .chart-toolbar {
+    justify-content: space-between;
+  }
+  .growth .legend {
+    margin-top: 11px;
   }
 }
 @media (max-width: 379px) {
@@ -249,6 +252,8 @@
 @media print {
   .growth {
     margin: 14pt 0 0;
+    padding-top: 0;
+    border-top: 0;
     break-inside: avoid;
   }
   .growth .chart-toolbar {

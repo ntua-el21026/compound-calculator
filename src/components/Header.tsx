@@ -89,7 +89,12 @@ export function Header({
     <header>
       <div className="shell top">
         <div className="brand" translate="no">
-          <span className="emblem" aria-hidden="true" />
+          <svg className="emblem" viewBox="0 0 42 42" aria-hidden="true">
+            <path fill="currentColor" d="M37 9.5 21 1 4 10v9l17-9 8 4.25z" />
+            <path fill="currentColor" opacity=".66" d="m4 22 17-9 8 4.25L12 26.4 4 31z" />
+            <path fill="currentColor" d="m4 34 8.3-4.5L21 34l16-9v8l-16 9z" />
+            <path fill="currentColor" opacity=".45" d="m15 28 16-9 6 3.2-16 9z" />
+          </svg>
           Compound
         </div>
         <div className="utilities">

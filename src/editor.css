@@ -1,11 +1,9 @@
 .editor {
-  --pad: clamp(18px, 2.4vw, 36px);
+  min-width: 0;
   position: relative;
-  margin-inline: calc(-1 * var(--gutter) * 0.22);
-  padding: clamp(18px, 1.55vw, 26px) var(--pad) 8px;
-  background: var(--subtle);
-  border-radius: 18px;
   scroll-margin-top: 70px;
+  padding: 18px var(--pad) 14px;
+  padding-inline: round(nearest, var(--pad), 1px);
 }
 .editor :is(input, select, button) {
   scroll-margin-block: 72px;
@@ -13,32 +11,72 @@
 .edit-balance {
   display: none;
 }
+.editor-title,
+.settings button,
+.compound,
+.label-line,
+.flow-select,
+.custom,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor-title {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  justify-content: space-between;
+}
+.reset {
+  color: var(--muted);
+  font-size: 14px;
+  gap: 5px;
+}
 .inputs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-inline: calc(-1 * var(--pad));
 }
 .knob {
   min-width: 0;
-  padding-inline: var(--pad);
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48%;
+  grid-template-rows: auto auto;
+  align-items: center;
+  padding-top: clamp(12px, 1.8svh, 22px);
+  column-gap: 6px;
   container-type: inline-size;
-}
-.knob + .knob {
-  border-left: 1px solid var(--border);
 }
 .knob > label,
 .knob > span,
 .label-line {
-  display: flex;
-  align-items: center;
-  color: var(--muted);
-  gap: 6px;
-  min-height: 26px;
-  font-size: clamp(15px, 1.25vw, 19px);
-  font-weight: 480;
+  color: var(--ink);
+  font-size: clamp(14px, 5cqi, 17px);
+  font-weight: 550;
   line-height: 1.2;
+}
+.knob .label-line {
+  gap: 3px;
+}
+.knob:has(.compact) {
+  grid-template-rows: minmax(26px, auto) minmax(26px, auto) auto;
+}
+.knob .compact {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: start;
+  font-size: 14px;
+  color: var(--accent);
+}
+.knob .dial {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.knob .with-select {
+  display: contents;
+}
+.with-select .field {
+  grid-area: 1/2/3/3;
 }
 .hint {
   position: relative;
@@ -106,120 +144,88 @@
 .numeric.invalid {
   border-color: var(--danger);
 }
-.dial {
-  display: flex;
-  align-items: center;
-  min-height: clamp(49px, 4.35vw, 64px);
-  gap: clamp(6px, 1.25vw, 20px);
+
+.knob .hint [role='tooltip'] {
+  left: -80px;
+  transform: none;
+  width: min(256px, 100cqi - 32px);
 }
 .dial .field {
-  flex: 1;
+  container-type: inline-size;
 }
 .dial .numeric {
-  font-size: max(16px, min(clamp(26px, 2.76vw, 44px), 154cqi / var(--length)));
-  font-weight: 625;
-  line-height: 1.05;
-  letter-spacing: -0.037em;
-  gap: 0;
-  padding: 0;
-  border: none;
-  cursor: text;
-  background: none;
-  width: 100%;
-  position: relative;
-  border-radius: 4px;
+  font-size: max(16px, min(23px, 145cqi / var(--length)));
+  font-weight: 630;
+  letter-spacing: -0.03em;
+  gap: 3px;
+  padding: 0 10px;
+  border-radius: 11px;
 }
-.dial .numeric:focus-within {
-  background: var(--surface);
-  box-shadow:
-    0 0 0 3px var(--surface),
-    0 0 0 5px var(--accent);
-}
-.dial .numeric input {
-  min-height: 44px;
-  height: 1.35em;
-  box-shadow: inset 0 -1px 0 transparent;
-  transition: box-shadow 0.16s;
-}
-.dial .numeric:hover input {
-  box-shadow: inset 0 -1px 0 var(--accent);
-}
-.dial .numeric.invalid input {
-  box-shadow: inset 0 -2px 0 var(--danger);
-}
-.dial .numeric span:last-child {
-  padding-left: 0.015em;
-}
-.dial .numeric input:has(+ span) {
-  width: calc(var(--digits) * 0.94ch + 0.01em);
-  max-width: 100%;
-  flex: 0 1 auto;
-}
-.dial .numeric:has(input + span):focus-within input {
-  flex: 1;
+.dial input {
+  text-align: right;
 }
 .dial .numeric span {
+  color: var(--muted);
+  font-size: 0.8em;
+  font-weight: 520;
   pointer-events: none;
 }
-.dial .select {
-  flex: 0 0 auto;
-  max-width: 51%;
-  font-size: clamp(14px, 1.1vw, 17px);
-}
-.dial .select select {
-  width: auto;
-  max-width: 100%;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-.horizon:has(.invalid) {
-  align-items: flex-start;
-}
 .horizon {
-  gap: 4cqi;
-}
-.horizon .field {
-  flex: 0 1 auto;
-  max-width: 58%;
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 5px;
 }
 .horizon .numeric {
-  font-size: min(clamp(24px, 2.8vw, 44px), 14cqi);
-}
-.horizon .numeric span:after {
-  content: 'rs';
-}
-.horizon .field:nth-child(2) .numeric span:after {
-  content: 'o';
-}
-.horizon .numeric span {
-  padding-left: 0.14em !important;
-  font-size: 0.81em;
+  padding: 0 clamp(3px, 10cqi, 9px);
+  gap: 2px;
+  font-size: clamp(16px, 30cqi, 22px);
 }
 .knob .enable {
-  justify-content: flex-start;
-  align-self: start;
   color: var(--accent);
-  margin: auto 0;
+  grid-column: 2;
+  font-size: 14px;
+}
+.knob:has(.enable) {
+  min-height: 105px;
+}
+.knob:has(.extended) .dial:not(.horizon, .with-select),
+.knob .with-select .extended {
+  grid-column: 1/-1;
+  grid-row: 3;
+  margin-top: 5px;
+}
+.knob:has(.extended) .compact {
+  grid-area: 1/2;
+  justify-self: end;
+}
+.knob:has(.extended) {
+  grid-template-rows: auto 0 auto auto;
+}
+.knob:has(.extended) .slider {
+  grid-row: 4;
 }
 .slider {
   appearance: none;
   width: 100%;
-  height: 34px;
+  /* An even track makes its midpoint (e.g. €1,000) exactly addressable in WebKit. */
+  width: round(down, 100%, 2px);
+  grid-column: 1/-1;
+  height: 42px;
   --rail: linear-gradient(
     to right,
     var(--accent) var(--progress),
     color-mix(in srgb, var(--accent) 15%, var(--line)) var(--progress)
   );
-  margin: auto 0 -4px;
+  margin: 4px 0 0;
   touch-action: pan-y;
 }
 .slider::-webkit-slider-runnable-track {
-  height: 5px;
+  height: 4px;
   border-radius: 8px;
   background: var(--rail);
 }
 .slider::-moz-range-track {
-  height: 5px;
+  height: 4px;
   border-radius: 8px;
   background: var(--rail);
 }
@@ -230,7 +236,7 @@
   height: 20px;
   border-radius: 50%;
   background: #fff;
-  margin-top: -7.5px;
+  margin-top: -8px;
   border: 1px solid #8794b456;
   box-shadow:
     0 1px 4px #0f24463d,
@@ -252,30 +258,37 @@
     0 0 0 5px var(--active),
     0 0 0 1px var(--accent);
 }
+
 .settings {
-  display: flex;
-  align-items: center;
-  gap: clamp(16px, 3vw, 54px);
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-  margin-top: clamp(17px, 1.65vw, 27px);
+  margin-top: 10px;
 }
 .settings button,
 .compound {
-  font-size: clamp(15px, 1.13vw, 18px);
-  font-weight: 540;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  text-align: left;
+  justify-content: start;
+  border-radius: 0;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  min-height: 51px;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 550;
 }
-.settings button {
-  padding-inline: 7px;
+.settings svg {
+  color: var(--muted);
 }
-.settings .reset {
+.settings button > svg:last-child,
+.compound .select {
   margin-left: auto;
 }
-.settings button[aria-expanded='true'] {
-  background: var(--active);
+.settings button > svg:last-child {
+  transition: transform 0.18s;
+}
+.settings button[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+.settings button[aria-expanded='true'],
+.settings button[aria-expanded='true'] svg {
   color: var(--accent);
 }
 .settings .configured:after {
@@ -284,23 +297,21 @@
   width: 7px;
   height: 7px;
   background: var(--accent);
+  order: 1;
+}
+.settings .configured > svg:last-child {
+  order: 2;
 }
 .compound label {
   cursor: pointer;
 }
-.compound .select select {
+.compound .compact {
   color: var(--muted);
-  font-weight: 480;
-  width: auto;
-  max-width: 100%;
-  font-size: 1em;
-}
-.compound .select select:hover {
-  color: var(--accent);
+  font-size: 15px;
 }
 .expand,
 .custom {
-  padding: 20px 0 16px;
+  padding: 16px 0 12px;
   border-top: 1px solid var(--border);
   margin-top: 8px;
   animation: appear 0.18s ease-out;
@@ -324,290 +335,143 @@
 .expand .select svg {
   right: 10px;
 }
-.pair,
-.schedule,
-.advanced,
-.cash {
-  display: grid;
-  gap: 10px;
-}
-.custom,
-.flow-select,
-.check {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+
 .custom {
   flex-wrap: wrap;
 }
 .custom .field {
-  max-width: 120px;
-}
-.flow-select .select {
-  min-width: 156px;
+  max-width: 118px;
 }
 .flow-select {
-  margin-bottom: 5px;
+  justify-content: space-between;
   flex-wrap: wrap;
 }
+.flow-select .select {
+  min-width: 145px;
+}
+.cash,
 .schedule,
-.advanced {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 3.5vw;
+.advanced,
+.schedule > div,
+.advanced > div,
+.pair {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 .schedule > div,
 .advanced > div {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
+  gap: 5px;
   align-content: start;
 }
-.schedule:not(:has(> :nth-child(3))) > div:first-child {
-  grid-column: 2;
+.schedule + .schedule {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 .pair {
   grid-template-columns: minmax(0, 1fr) minmax(110px, 44%);
+  gap: 8px;
 }
-.cash .note {
-  margin-top: 4px;
+.pair:has(.extended) {
+  grid-template-columns: 1fr;
 }
-.check {
-  gap: 9px;
+.advanced .hint [role='tooltip'] {
+  left: auto;
+  right: -42px;
+  transform: none;
+  width: min(250px, 100vw - 72px);
 }
 .check input {
   width: 18px;
   height: 18px;
 }
-@media (min-width: 881px) {
-  .cash .flow-select {
-    grid-column: 1;
-    grid-row: 1;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 7px;
+.selection {
+  display: none;
+}
+:is(.knob, .compound) .compact .selection {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 20px;
+  min-height: 38px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.selection span + span {
+  display: none;
+}
+:is(.knob, .compound) .compact select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 0;
+}
+:is(.knob, .compound) .compact:hover {
+  color: var(--accent);
+}
+.compact:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+@container (max-width:305px) {
+  .knob .selection span:has(+ span) {
+    display: none;
   }
-  .cash {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px 3.5vw;
+  .knob .selection span + span {
+    display: inline;
   }
-  .cash .schedule,
-  .cash .note {
-    grid-column: 1/-1;
+  .knob .dial .numeric {
+    padding-inline: 9px;
   }
-  .cash .schedule:first-of-type {
-    grid-row: 1;
+  .knob .dial.horizon .numeric {
+    padding-inline: 6px;
   }
-  .flow-select + .schedule {
-    grid-row: 1;
-    grid-column: 2/-1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .flow-select + .schedule:not(:has(> :nth-child(3))) > div:first-child {
-    grid-column: 1;
+  .knob .hint [role='tooltip'] {
+    left: -72px;
   }
 }
-@media (max-width: 1180px) {
-  .editor {
-    --pad: 2vw;
-  }
-  .dial {
-    gap: 8px;
-  }
-  .dial .select select {
-    font-size: 14px;
-    padding-right: 18px;
-  }
-  .dial .select > svg {
-    width: 15px;
-    right: 0;
-  }
-  .dial .select {
-    max-width: 55%;
-  }
-  .settings {
-    gap: 2.5vw;
-  }
-}
-@media (max-width: 960px) {
-  .inputs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 18px;
-  }
-  .knob:nth-child(3) {
-    border: 0;
-  }
-  .editor {
-    --pad: 24px;
-  }
-  .settings {
-    gap: 10px;
-    justify-content: space-between;
-  }
-  .settings .reset {
-    margin: 0;
-  }
-  .settings button,
-  .compound {
-    font-size: 14px;
-    gap: 6px;
-  }
-  .settings button {
-    padding-inline: 4px;
-  }
-  .dial .numeric,
-  .dial.with-select .numeric {
-    font-size: max(16px, min(30px, 130cqi / var(--length)));
-  }
-  .dial .select {
-    font-size: 16px;
-  }
-}
-@media (max-width: 880px) {
+@media (min-width: 660px) and (max-width: 969px) {
+  .inputs,
   .advanced,
   .schedule {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-  .schedule:not(:has(> :nth-child(3))) > div:first-child {
-    grid-column: 1;
-  }
-  .schedule > div:has(#withdrawal) {
-    grid-column: 1/-1;
-  }
-  .advanced > div:first-child {
-    grid-column: 1/-1;
-  }
-  .hint [role='tooltip'] {
-    left: 0;
-    transform: translateX(-40%);
-  }
-}
-@media (max-width: 760px) {
-  .editor {
-    padding: 0;
-    background: none;
-    margin-inline: -5px;
-    --pad: clamp(12px, 4vw, 22px);
-  }
-  .inputs {
-    margin: 0;
-    padding: 10px 0;
-    border-radius: 16px;
-    background: var(--subtle);
-    box-shadow: inset 0 0 0 1px var(--line);
-    row-gap: 17px;
-    position: relative;
-  }
-  .knob:nth-child(-n + 2) {
-    position: relative;
-  }
-  .inputs .knob:first-child:before {
-    right: -2px;
-  }
-  .inputs .knob:nth-child(2):before {
-    left: -2px;
-  }
-  .knob:nth-child(-n + 2):before {
-    content: '';
-    height: 1px;
-    left: var(--pad);
-    right: var(--pad);
-    bottom: -9px;
-    background: var(--border);
-    position: absolute;
-  }
-  .knob > label,
-  .knob > span,
-  .label-line {
-    font-size: clamp(13px, 3.55vw, 16px);
-    min-height: 24px;
-  }
-  .dial {
-    min-height: 42px;
-  }
-  .dial .numeric,
-  .dial.with-select .numeric {
-    min-height: 40px;
-    font-size: max(16px, min(6.7vw, 32px, 151cqi / var(--length)));
-  }
-  .dial .select {
-    max-width: 56%;
-  }
-  .dial .select select {
-    font-size: 16px;
-    letter-spacing: -0.03em;
-    padding-right: 18px;
-  }
-  .dial .numeric input {
-    height: 44px;
-    min-height: 44px;
-  }
-  .horizon .numeric span:after {
-    content: none !important;
-  }
-  .horizon .numeric span {
-    font-size: 1em;
-    padding: 0 !important;
-  }
-  .slider {
-    margin-block: auto -9px;
-    height: 36px;
-  }
-  .slider::-webkit-slider-runnable-track {
-    height: 4px;
-  }
-  .slider::-webkit-slider-thumb {
-    height: 16px;
-    width: 16px;
-    margin-top: -6px;
+    grid-template-columns: round(down, 50% - 16px, 1px) 1fr;
+    column-gap: 32px;
   }
   .settings {
-    display: grid;
-    grid-template-columns: 1.45fr 1fr;
-    border: 0;
-    margin-top: 10px;
-    gap: 8px;
-    padding: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    border-top: 1px solid var(--line);
   }
   .settings button,
   .compound {
-    min-height: 44px;
+    width: auto;
     gap: 6px;
-    background: var(--subtle);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    justify-content: center;
-    line-height: 1.2;
-    font-size: clamp(13px, 3.4vw, 16px);
-  }
-  .settings svg {
-    width: 17px;
+    font-size: 14px;
+    border: 0;
   }
   .compound {
-    position: relative;
-    min-width: 0;
+    margin-right: auto;
   }
-  .compound .select select {
-    padding-right: 16px;
+  .compound .compact {
+    font-size: 14px;
   }
-  .compound .select svg {
-    width: 13px;
+  .compound > svg {
+    display: none;
   }
-  .compound .select {
-    max-width: 44%;
+  .schedule > div:has(#withdrawal),
+  .advanced > div:first-child {
+    grid-column: 1/-1;
   }
-  .custom,
-  .expand {
-    background: var(--subtle);
-    padding: 16px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    gap: 14px;
-  }
-  .hint [role='tooltip'] {
-    left: 50%;
-    transform: translateX(-35%);
+}
+@media (max-width: 969px) {
+  .editor {
+    padding-top: 8px;
   }
   .edit-balance {
     position: sticky;
@@ -615,12 +479,12 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    line-height: 1.1;
     z-index: 6;
     height: 48px;
-    margin-top: -48px;
+    margin: -8px calc(-1 * var(--pad)) -40px;
+    padding-inline: var(--pad);
     transform: translateY(-100%);
     opacity: 0;
     pointer-events: none;
@@ -635,146 +499,26 @@
   }
   .edit-balance strong {
     font-size: 16px;
+    overflow-wrap: anywhere;
   }
-  .editor {
-    padding-top: 48px;
-    margin-top: -48px;
-    pointer-events: none;
+  .editor-title {
+    padding-bottom: 4px;
   }
-  .editor > :not(.edit-balance) {
-    pointer-events: auto;
+  .knob {
+    padding-top: 10px;
   }
-}
-@media (max-width: 580px) {
-  .schedule,
-  .advanced {
-    grid-template-columns: 1fr;
-  }
-  .horizon {
-    gap: 3cqi;
-  }
-  .horizon .numeric {
-    font-size: min(6.4vw, 15cqi);
+  .slider {
+    margin: 0;
   }
 }
-/* Native controls retain the platform chooser. Size the visible value to
-   the selection so a long unselected option never truncates an amount. */
-.selection {
-  display: none;
-}
-:is(.dial, .compound) .compact .selection {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-right: 22px;
-  min-height: 44px;
-  font-weight: 510;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.selection span + span {
-  display: none;
-}
-:is(.dial, .compound) .compact select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px;
-  padding: 0;
-}
-:is(.dial, .compound) .compact {
-  max-width: none;
-  border-radius: 4px;
-}
-:is(.dial, .compound) .compact:hover {
-  color: var(--accent);
-}
-.compact:has(:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.dial .compact {
-  font-size: clamp(14px, 1.12vw, 18px);
-}
-.compound .compact {
-  color: var(--muted);
-}
-.dial .numeric {
-  gap: 0.02em;
-}
-.dial.with-select {
-  justify-content: space-between;
-}
-.with-select .field {
-  container-type: inline-size;
-}
-.dial.with-select .numeric {
-  font-size: max(16px, min(clamp(26px, 2.76vw, 44px), 145cqi / var(--length)));
-}
-.dial.with-select:has(.extended) {
-  display: grid;
-  grid-template-columns: 100%;
-  gap: 0;
-}
-.dial.with-select:has(.extended) .compact {
-  justify-self: start;
-}
-@media (max-width: 960px) {
-  .dial.with-select .numeric {
-    font-size: max(16px, min(6.7vw, 30px, 148cqi / var(--length)));
+@media (max-width: 370px) {
+  .settings button,
+  .compound {
+    gap: 7px;
+    font-size: 14px;
   }
-  .dial .compact {
-    font-size: clamp(13px, 3.3vw, 16px);
-  }
-}
-@container (max-width:205px) {
-  .dial .selection span:has(+ span) {
-    display: none;
-  }
-  .dial .selection span + span {
-    display: inline;
-  }
-  .dial.with-select {
-    gap: 4px;
-  }
-  .dial .compact .selection {
-    padding-right: 17px;
-  }
-}
-@container (max-width:250px) {
-  .dial.with-select:has(.wide),
-  .dial.with-select:has(.invalid) {
-    display: grid;
-    grid-template-columns: 100%;
-    gap: 0;
-  }
-  .dial.with-select:has(.wide) .compact,
-  .dial.with-select:has(.invalid) .compact {
-    justify-self: start;
-  }
-}
-@media (max-width: 480px) {
-  .advanced .hint [role='tooltip'] {
-    transform: translateX(-70%);
-  }
-  .dial .compact .selection {
-    padding-right: 15px;
-  }
-  .dial .select > svg {
-    width: 13px;
-  }
-  .settings {
-    grid-template-columns: 1.55fr 1fr;
-  }
-  .compound .compact .selection {
-    padding-right: 15px;
-    font-size: 13px;
-  }
-  .compound > svg {
-    display: none;
+  .compound .compact {
+    font-size: 14px;
   }
   .compound .selection span:has(+ span) {
     display: none;
@@ -782,75 +526,7 @@
   .compound .selection span + span {
     display: inline;
   }
-  .compound {
-    gap: 4px;
-  }
-  .compound .select.compact {
-    position: static;
-  }
-  .compound .compact > svg {
-    right: 7px;
-  }
-  .compound .select {
-    white-space: nowrap;
-  }
-  .compound:has(select:focus-visible) {
-    outline: 2px solid var(--accent);
-  }
-  .compound .compact:has(:focus-visible) {
-    outline: none;
-  }
-}
-@media (max-width: 365px) {
-  .settings button,
-  .compound {
-    font-size: 12px;
-  }
-  .compound {
-    flex-direction: column;
-    gap: 0;
-  }
-  .compound .compact .selection {
-    min-height: 0;
-    padding: 0;
-  }
-  .dial .compact {
-    font-size: 12px;
-  }
-}
-/* A large principal takes the whole row instead of losing significant digits. */
-@media (max-width: 1180px) {
-  .inputs:has(.extended) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 22px;
-  }
-  .inputs:has(.extended) .knob:nth-child(3) {
-    border: 0;
-  }
-}
-@media (max-width: 580px) {
-  .inputs:has(.extended) {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 20px;
-  }
-  .inputs:has(.extended) .knob {
-    border: none;
-  }
-  .inputs:has(.extended) .knob:before {
-    display: none;
-  }
-  .inputs:has(.extended) .dial .numeric {
-    font-size: max(16px, min(24px, 146cqi / var(--length)));
-  }
-  .pair:has(.extended) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .edit-balance {
-    flex-wrap: wrap;
-    gap: 0;
-    line-height: 1.15;
-  }
-  .edit-balance strong {
-    overflow-wrap: anywhere;
+  .knob .dial.horizon .numeric {
+    padding-inline: 6px;
   }
 }

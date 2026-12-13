@@ -10,6 +10,48 @@ interface SummaryProps {
   currency: Currency
 }
 
+// Individual radial strokes avoid a browser-dependent seam at half a circle.
+const divisions = Array.from({ length: 50 }, (_, i) => {
+  const angle = (i * Math.PI) / 25
+  const x = Math.cos(angle),
+    y = Math.sin(angle)
+  return `M${60 + 45 * x} ${60 + 45 * y}l${14 * x} ${14 * y}`
+}).join('')
+
+// A share of the final balance is only meaningful with nonnegative components.
+function EarningsShare({ final }: Pick<Projection, 'final'>) {
+  const { closing, earnings, invested } = final
+  if (closing <= 0 || earnings < 0 || invested < 0) return null
+  const share = (earnings / closing) * 100
+  const display =
+    share > 0 && share < 0.05 ? '<0.1' : share < 100 && share >= 99.95 ? '>99.9' : share.toFixed(1)
+  return (
+    <div
+      className="earnings-share"
+      role="img"
+      aria-label={display + '% of the projected balance comes from net earnings'}
+    >
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <g transform="rotate(-90 60 60)" fill="none">
+          <circle cx="60" cy="60" r="52" stroke="var(--bar-mid)" strokeWidth="13" />
+          <circle
+            cx="60"
+            cy="60"
+            r="52"
+            stroke="var(--plan-0)"
+            strokeWidth="13"
+            pathLength="100"
+            strokeDasharray={share + ' 100'}
+          />
+          <path d={divisions} stroke="var(--surface)" opacity=".8" strokeWidth="1.25" />
+        </g>
+      </svg>
+      <span>{display}%</span>
+      <small>earnings</small>
+    </div>
+  )
+}
+
 function Metrics({
   plan,
   projection: p,
@@ -24,12 +66,23 @@ function Metrics({
     gap && fmt(gap) === fmt(0) ? '<' + fmt(currency === 'JPY' ? 1 : 0.01) : fmt(gap ?? 0)
   const [whole, cents] = value.split('.')
   const gain = f.earnings > 0 && fmt(f.earnings) !== fmt(0)
+  const metrics = [
+    { label: 'Net invested', value: fmt(f.invested), swatch: 'invested' },
+    {
+      label: 'Net earnings',
+      value: (gain ? '+' : '') + fmt(f.earnings),
+      swatch: 'earnings',
+      negative: f.earnings < 0,
+    },
+    {
+      label: plan.fee ? 'Net APY' : 'Effective APY',
+      value: percent(p.netApy),
+      title: 'Effective annual return after any fees',
+    },
+  ]
   return (
     <>
-      <div
-        className="summary-strip"
-        data-components={!selected && f.earnings >= 0 && f.invested >= 0}
-      >
+      <div className="summary-strip">
         <div className="total">
           <h1>
             {selected ? selected + ' balance' : 'Projected balance'}{' '}
@@ -40,42 +93,28 @@ function Metrics({
             data-testid="balance"
             aria-live="polite"
             aria-atomic="true"
-            style={{ fontSize: `min(var(--headline), ${166 / value.length}cqi)` }}
+            style={{ fontSize: `min(var(--headline), ${160 / value.length}cqi)` }}
           >
             {whole}
             {cents && <span>.{cents}</span>}
           </div>
         </div>
-        <dl
-          className={
-            Math.max(fmt(f.invested).length, fmt(f.earnings).length, percent(p.netApy).length) > 14
-              ? 'metrics long'
-              : 'metrics'
-          }
-        >
-          <div>
-            <dt>
-              <i className="swatch invested" aria-hidden="true" />
-              Net invested
-            </dt>
-            <dd>{fmt(f.invested)}</dd>
-          </div>
-          <div>
-            <dt>
-              <i className="swatch earnings" aria-hidden="true" />
-              Net earnings
-            </dt>
-            <dd className={f.earnings < 0 ? 'negative' : ''}>
-              {gain ? '+' : ''}
-              {fmt(f.earnings)}
-            </dd>
-          </div>
-          <div>
-            <dt title="Effective annual return after any fees">
-              {plan.fee ? 'Net APY' : 'Effective APY'}
-            </dt>
-            <dd>{percent(p.netApy)}</dd>
-          </div>
+        <EarningsShare final={f} />
+        <dl className={metrics.some((item) => item.value.length > 15) ? 'metrics long' : 'metrics'}>
+          {metrics.map(({ label, value, swatch, title, negative }) => (
+            <div key={label}>
+              <dt title={title}>
+                {swatch && <i className={'swatch ' + swatch} aria-hidden="true" />}
+                {label}
+              </dt>
+              <dd
+                className={negative ? 'negative' : undefined}
+                style={{ fontSize: `min(var(--metric), ${160 / value.length}cqi)` }}
+              >
+                {value}
+              </dd>
+            </div>
+          ))}
         </dl>
       </div>
       {(f.real !== null || plan.goal !== null) && (

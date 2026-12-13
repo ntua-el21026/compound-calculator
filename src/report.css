@@ -129,7 +129,23 @@
   }
 }
 @media print {
+  .workspace {
+    display: block;
+  }
+  .earnings-share {
+    display: none;
+  }
+  .metrics {
+    --metric: 15pt;
+    gap: 4px;
+  }
+  .metrics dd {
+    font-size: 12pt !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .shell {
+    margin-inline: 0;
     width: 100%;
   }
   .top {
@@ -159,9 +175,6 @@
   }
   .metrics {
     margin-top: 14px;
-  }
-  .metrics dd {
-    font-size: 15pt;
   }
   .metrics dt {
     font-size: 11pt;

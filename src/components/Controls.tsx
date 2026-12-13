@@ -100,10 +100,9 @@ export function Numeric({
   const length = Math.max(1, (prefix?.length ?? 0) + (suffix?.length ?? 0) + displayed.length)
   return (
     <div
-      className={length > 11 ? 'field wide extended' : length > 5 ? 'field wide' : 'field'}
+      className={length > 11 ? 'field extended' : 'field'}
       style={
         {
-          '--digits': Math.max(1, displayed.length),
           '--length': length,
         } as CSSProperties
       }

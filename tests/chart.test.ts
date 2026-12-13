@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { barLayout, chartData, nearestPeriod, timeLabel } from '../src/chart'
+import {
+  barLayout,
+  chartData,
+  inspectionLabel,
+  nearestPeriod,
+  timeLabel,
+  timeTicks,
+} from '../src/chart'
 import { calculate, defaultPlan } from '../src/finance'
 
 describe('projection chart', () => {
@@ -58,5 +65,93 @@ describe('projection chart', () => {
     expect(nearestPeriod([0, 12, 16], 13.9)).toBe(1)
     expect(nearestPeriod([0, 12, 16], -5)).toBe(0)
     expect([0, 1, 12, 16, 1200].map(timeLabel)).toEqual(['Start', '1m', '1y', '1y 4m', '100y'])
+  })
+})
+
+describe('reporting interval on the time axis', () => {
+  it('distinguishes monthly and yearly labels across the same elapsed time', () => {
+    expect(timeTicks(300, 'monthly', 1100).map((t) => t.text)).toEqual([
+      '0 mo',
+      '60 mo',
+      '120 mo',
+      '180 mo',
+      '240 mo',
+      '300 mo',
+    ])
+    expect(timeTicks(300, 'yearly', 1100).map((t) => t.text)).toEqual([
+      'Start',
+      '5y',
+      '10y',
+      '15y',
+      '20y',
+      '25y',
+    ])
+    expect(inspectionLabel(0, 'yearly')).toBe('Start')
+    expect(inspectionLabel(7, 'yearly')).toBe('7 months')
+    expect(inspectionLabel(307, 'yearly')).toBe('25 years 7 months')
+  })
+
+  it.each([
+    [0, 'Month 0 (Start)'],
+    [1, 'Month 1'],
+    [11, 'Month 11'],
+    [12, 'Month 12 (1 year)'],
+    [13, 'Month 13 (1 year 1 month)'],
+    [300, 'Month 300 (25 years)'],
+    [307, 'Month 307 (25 years 7 months)'],
+    [1200, 'Month 1200 (100 years)'],
+  ] as const)('shows month %i in the readout, including any elapsed years', (month, expected) => {
+    expect(inspectionLabel(month, 'monthly')).toBe(expected)
+    const ticks = timeTicks(month, 'monthly', 178)
+    expect(ticks[0]).toEqual({ month: 0, text: '0 mo' })
+    expect(ticks.at(-1)).toEqual({ month, text: month + ' mo' })
+    if (!month) expect(ticks).toHaveLength(1)
+  })
+
+  it('fits the visible dates for short, partial, default and century horizons in both views', () => {
+    for (const mode of ['yearly', 'monthly'] as const) {
+      for (const end of [1, 7, 12, 13, 35, 119, 300, 307, 1199, 1200]) {
+        const data = chartData(
+          [calculate({ ...defaultPlan, years: Math.floor(end / 12), months: end % 12 })],
+          0,
+          mode,
+        )
+        for (const width of [178, 235, 290, 430, 700, 1400]) {
+          for (const inset of [0, barLayout(data, mode, width).inset]) {
+            const span = width - 2 * inset
+            const ticks = timeTicks(end, mode, span)
+            expect(ticks.map((t) => t.month)).toEqual(expect.arrayContaining([0, end]))
+            let previousRight = -8
+            for (const { month, text } of ticks) {
+              const size = text.length * (width < 550 ? 8 : 10)
+              const center = (span * month) / end
+              const left = month === 0 ? 0 : center - (month === end ? size : size / 2)
+              expect(left - previousRight).toBeGreaterThanOrEqual(8)
+              previousRight = left + size
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it('balances a single interior label on narrow charts', () => {
+    expect(timeTicks(300, 'monthly', 208).map((t) => t.month)).toEqual([0, 150, 300])
+    expect(timeTicks(300, 'yearly', 258).map((t) => t.month)).toEqual([0, 156, 300])
+  })
+
+  it('uses the longest plan as the monthly axis and keeps shorter endpoints inspectable', () => {
+    const plans = [0, 7, 307].map((m) =>
+      calculate({ ...defaultPlan, years: Math.floor(m / 12), months: m % 12 }),
+    )
+    const data = chartData(plans, 1, 'monthly')
+    expect(timeTicks(data.months.at(-1)!, 'monthly', 178).at(-1)?.text).toBe('307 mo')
+    const { bars } = barLayout(data, 'monthly', 178)
+    for (const [i, plan] of plans.entries()) {
+      const index = nearestPeriod(data.months, plan.final.month)
+      expect(bars.some((bar) => bar.index === index)).toBe(true)
+      expect(data.lines[i].points[index].value).toBe(plan.final.closing)
+      expect(data.lines[i].points[index + 1]).toBeUndefined()
+    }
   })
 })

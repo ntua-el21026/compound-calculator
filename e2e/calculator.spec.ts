@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 // Run the same suite against the static build, preview, or public release.
 // The financial references below come from closed-form annuities, not app code.
@@ -8,6 +8,16 @@ const defaultBalance = '€462,290.03'
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const balance = (page: Page) => page.getByTestId('balance')
+
+async function settleAssets(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(Array.from(document.images, (image) => image.decode()))
+  })
+  expect(
+    await page.evaluate(() => Array.from(document.fonts).some((font) => font.status === 'loaded')),
+  ).toBe(true)
+}
 
 const test = base.extend({
   page: async ({ page, baseURL }, use) => {
@@ -37,16 +47,7 @@ const test = base.extend({
     await expect(page).toHaveTitle(/Compound/)
     await expect(page.locator('vite-error-overlay')).toHaveCount(0)
     await expect(balance(page)).toHaveText(defaultBalance)
-    // Resolve lazy font and image requests before tests that immediately navigate away.
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      await Promise.all(Array.from(document.images, (image) => image.decode()))
-    })
-    expect(
-      await page.evaluate(() =>
-        Array.from(document.fonts).some((font) => font.status === 'loaded'),
-      ),
-    ).toBe(true)
+    await settleAssets(page)
     await use(page)
     expect(errors).toEqual([])
   },
@@ -99,6 +100,26 @@ test('recalculates immediately and preserves amount, currency and theme through 
   await field(page, 'Currency').selectOption('EUR')
   await button(page, 'Reset').click()
   await expect(balance(page)).toHaveText(defaultBalance)
+})
+
+test('shows only meaningful earnings shares and holds the chart steady across zero', async ({
+  page,
+}) => {
+  const share = page.locator('.earnings-share')
+  const plot = page.getByTestId('growth-chart')
+  const position = await plot.boundingBox()
+  expect(await balance(page).innerText()).toBe(defaultBalance)
+  await expect(share).toHaveAccessibleName('65.4% of the projected balance comes from net earnings')
+  await field(page, 'Interest rate').fill('-1')
+  await expect(share).toHaveCount(0)
+  await expect(plot.locator('polygon')).toHaveCount(0)
+  expect(await plot.boundingBox()).toEqual(position)
+  await field(page, 'Interest rate').fill('0')
+  await expect(share).toContainText('0.0%')
+  await field(page, 'Initial investment').fill('0')
+  await field(page, 'Deposit amount').fill('0')
+  await expect(balance(page)).toHaveText('€0.00')
+  await expect(share).toHaveCount(0)
 })
 
 test('handles nominal annual, effective annual and monthly interest with no cash flows', async ({
@@ -255,6 +276,10 @@ test('copies a summary and restores a shared plan independently of browser stora
   await page.goto('about:blank')
   await page.goto(url.href)
   await expect(balance(page)).toHaveText('€433,662.94')
+  // A restored document starts its own requests. The stylesheet can also
+  // load resources outside document.images after the first balance appears.
+  await settleAssets(page)
+  await page.waitForLoadState('networkidle')
   await page.reload()
   await expect(balance(page)).toHaveText('€433,662.94')
 })
@@ -313,6 +338,62 @@ test('passes automated WCAG checks in light and expanded dark states', async ({ 
   }
 })
 
+// Keep the pointer path fixed across digit boundaries. Recomputing it on
+// every update would hide a track jumping under the pointer.
+async function dragPastMidpoint(page: Page, slider: Locator, middle: string, touch: boolean) {
+  await slider.scrollIntoViewIfNeeded()
+  const box = (await slider.boundingBox())!
+  const y = box.y + box.height / 2
+  const x = (fraction: number) => box.x + box.width * fraction
+  const geometry = () =>
+    slider.evaluate((track) => {
+      const knob = track.closest('.knob')!
+      return [track, ...knob.querySelectorAll('select, .numeric span')].flatMap((node) => {
+        const rect = node.getBoundingClientRect()
+        return [rect.x, rect.y, rect.width]
+      })
+    })
+  const before = await geometry()
+  // Playwright's cross-browser Touchscreen supports taps only. Chromium can
+  // also exercise a continuous touch drag on emulated phones.
+  const session = touch ? await page.context().newCDPSession(page) : null
+  const move = (at: number) =>
+    session
+      ? session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: x(at), y }],
+        })
+      : page.mouse.move(x(at), y, { steps: 3 })
+  if (session) {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: x(0.15), y }],
+    })
+  } else {
+    await page.mouse.move(x(0.15), y)
+    await page.mouse.down()
+  }
+  try {
+    let previous = -Infinity
+    for (const fraction of [0.35, 0.46, 0.49, 0.5, 0.51, 0.54, 0.6]) {
+      await move(fraction)
+      const current = Number(await slider.inputValue())
+      expect(current).toBeGreaterThanOrEqual(previous)
+      previous = current
+      const next = await geometry()
+      const shifts = next.map((n, i) => Math.abs(n - before[i]))
+      expect(Math.max(...shifts), 'Track, selector or unit shifted').toBeLessThanOrEqual(1)
+    }
+    await move(0.5)
+  } finally {
+    if (session) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await session.detach()
+    } else await page.mouse.up()
+  }
+  await expect(slider).toHaveValue(middle)
+}
+
 for (const width of [320, 390, 768, 1024, 1440, 1920]) {
   test.describe(`at ${width}px`, () => {
     const mobile = width < 768
@@ -337,6 +418,90 @@ for (const width of [320, 390, 768, 1024, 1440, 1920]) {
           await help.tap()
           await expect(tooltip).toBeHidden()
         }
+      })
+    }
+    if (width === 390 || width === 1440) {
+      test('inspects exact months and synchronizes the chart and breakdown', async ({ page }) => {
+        const chart = page.getByRole('region', { name: 'Growth chart' })
+        const axis = page.getByTestId('growth-chart').locator('text[text-anchor]')
+        const plot = chart.getByRole('slider')
+        const monthly = chart.getByRole('button', { name: 'Monthly' })
+        if (mobile) await monthly.tap()
+        else await monthly.click()
+        await expect(plot).toHaveAttribute('aria-valuemax', '300')
+
+        for (const style of ['Area chart', 'Bar chart']) {
+          await button(page, style).click()
+          await expect(axis.first()).toHaveText('0 mo')
+          await expect(axis.last()).toHaveText('300 mo')
+          if (!mobile) {
+            await expect(axis).toHaveText(['0 mo', '60 mo', '120 mo', '180 mo', '240 mo', '300 mo'])
+          }
+          // Monthly bars can be sampled. Keys must still reach unsampled observations.
+          for (const [keys, label, amount] of [
+            ['Home', 'Month 0 (Start)', '€10,000.00'],
+            ['ArrowRight', 'Month 1', '€10,558.33'],
+            ['PageUp ArrowRight', 'Month 12 (1 year)', '€16,919.19'],
+            ['End', 'Month 300 (25 years)', defaultBalance],
+          ]) {
+            for (const key of keys.split(' ')) await plot.press(key)
+            await expect(plot.locator('.readout strong')).toHaveText(label)
+            await expect(plot.locator('.readout')).toContainText(amount)
+            expect(await plot.getAttribute('aria-valuetext')).toContain(
+              `${label}, Portfolio value ${amount}`,
+            )
+          }
+        }
+
+        const panel = page.locator('.breakdown')
+        await panel.locator('summary').click()
+        await expect(panel.getByRole('button', { name: 'Monthly' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        )
+        await expect(
+          panel
+            .getByRole('row')
+            .filter({ has: page.getByRole('rowheader', { name: 'Month 1', exact: true }) }),
+        ).toContainText('€10,558.33')
+        await panel.getByRole('button', { name: 'Yearly' }).click()
+        await expect(chart.getByRole('button', { name: 'Yearly' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        )
+        await expect(plot).toHaveAttribute('aria-valuemax', '25')
+        await expect(axis.first()).toHaveText('Start')
+        await expect(axis.last()).toHaveText('25y')
+        await plot.press('Home')
+        await plot.press('ArrowRight')
+        await expect(plot.locator('.readout strong')).toHaveText('1 year')
+        await expect(plot.locator('.readout')).toContainText('€16,919.19')
+        await expect(balance(page)).toHaveText(defaultBalance)
+      })
+    }
+    if (mobile || width === 1024 || width === 1440) {
+      test('keeps slider tracks stable across four-digit deposits and decimal rates', async ({
+        page,
+        browserName,
+      }) => {
+        const touch = mobile && browserName === 'chromium'
+        const deposit = page.getByRole('slider', { name: 'Adjust deposit amount' })
+        await dragPastMidpoint(page, deposit, '1000', touch)
+        await expect(field(page, 'Deposit amount')).toHaveValue('1,000')
+        await expect(balance(page)).toHaveText('€867,325.88')
+        await deposit.press('ArrowLeft')
+        await expect(field(page, 'Deposit amount')).toHaveValue('990')
+        await deposit.press('ArrowRight')
+        await expect(field(page, 'Deposit amount')).toHaveValue('1,000')
+
+        const rate = page.getByRole('slider', { name: 'Adjust interest rate' })
+        await dragPastMidpoint(page, rate, '10', touch)
+        await rate.press('ArrowLeft')
+        await expect(field(page, 'Interest rate')).toHaveValue('9.9')
+        await rate.press('ArrowRight')
+        await expect(field(page, 'Interest rate')).toHaveValue('10')
+        await rate.press('ArrowRight')
+        await expect(field(page, 'Interest rate')).toHaveValue('10.1')
       })
     }
     test('fits the chart, editable controls and scrollable breakdown', async ({ page }) => {

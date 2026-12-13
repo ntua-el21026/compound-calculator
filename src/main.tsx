@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/manrope'
 import './styles.css'
 import { initialState } from './state'
 import { App } from './App'

@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { barLayout, chartData, nearestPeriod, timeLabel, xLabels } from '../chart'
+import { barLayout, chartData, inspectionLabel, nearestPeriod, timeTicks } from '../chart'
 import { money, duration, symbol, type Mode, type Currency } from '../format'
 import type { Projection } from '../finance'
 import { PeriodSwitch } from './Controls'
@@ -38,13 +38,10 @@ function geometry(data: Data, size: Size, asBars: boolean, mode: Mode, currency:
     t,
     label: (t < 0 ? '−' : '') + mark + compact.format(Math.abs(t)).replace('K', 'k'),
   }))
-  const gutter = 16 + Math.max(...grid.map((t) => t.label.length)) * 9
-  const labels = xLabels(end, width < 255).filter((m) => {
-    if (!m || m === end) return true
-    const half = timeLabel(m).length * 4
-    return x(m) - half > inset + 37 && x(m) + half < width - inset - timeLabel(end).length * 8 - 7
-  })
-  return { width, height, end, layout, x, y, grid, gutter, labels }
+  // Reserve the same axis column as rates cross thousands and millions.
+  const gutter = 16 + Math.max(5 + mark.length, ...grid.map((t) => t.label.length)) * 9
+  const labels = timeTicks(end, mode, span)
+  return { width, height, end, layout, x, y, grid, gutter, labels, mode }
 }
 
 type Geometry = ReturnType<typeof geometry>
@@ -77,7 +74,7 @@ function Bars({ data, chart }: { data: Data; chart: Geometry }) {
   })
 }
 
-// Keep the paths, engraving and axes independent of the inspection cursor.
+// Keep the paths, fills and axes independent of the inspection cursor.
 const Drawing = memo(function Drawing({
   data,
   chart,
@@ -90,21 +87,24 @@ const Drawing = memo(function Drawing({
   const id = useId()
   const { width, height, x, y, grid, labels, layout, end } = chart
   const { lines, fill, balances } = data
+  // Use real monthly observations for the finer scale. Skip closely
+  // spaced ticks and leave the labelled marks at full height.
+  const stride = Math.max(1, Math.ceil((8 * end) / (width || 1)))
   const paths = lines.map((line) =>
     line.points.map((p) => x(p.month).toFixed(2) + ',' + y(p.value).toFixed(2)),
   )
-  const stripe = width < 500 ? 3 : 4
   return (
     <>
       <defs>
         <linearGradient id={id + '-ink'} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="var(--plan-0)" />
-          <stop offset=".58" stopColor="var(--plan-0)" stopOpacity=".54" />
-          <stop offset="1" stopColor="var(--plan-0)" stopOpacity=".35" />
+          <stop offset="0" stopColor="var(--plan-0)" stopOpacity=".62" />
+          <stop offset=".55" stopColor="var(--tint)" stopOpacity=".44" />
+          <stop offset="1" stopColor="var(--tint)" stopOpacity=".08" />
         </linearGradient>
-        <pattern id={id} width={stripe} height={height} patternUnits="userSpaceOnUse">
-          <rect width="1.4" height={height} fill={`url(#${id}-ink)`} />
-        </pattern>
+        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="var(--capital)" stopOpacity=".41" />
+          <stop offset="1" stopColor="var(--capital)" stopOpacity=".07" />
+        </linearGradient>
       </defs>
       {grid.map(({ t, label }) => (
         <g key={t}>
@@ -113,6 +113,7 @@ const Drawing = memo(function Drawing({
             x2={width}
             y1={y(t)}
             y2={y(t)}
+            strokeDasharray={t === 0 ? undefined : '3 5'}
             shapeRendering="crispEdges"
             stroke={t === 0 ? 'var(--axis)' : 'var(--grid)'}
           />
@@ -121,27 +122,41 @@ const Drawing = memo(function Drawing({
           </text>
         </g>
       ))}
-      {labels.map((t) => (
-        <g key={t}>
-          <line x1={x(t)} x2={x(t)} y1={height} y2={height + 6} stroke="var(--axis)" />
-          <text x={x(t)} y={height + 24} textAnchor={!t ? 'start' : t === end ? 'end' : 'middle'}>
-            {timeLabel(t)}
-          </text>
-        </g>
-      ))}
+      <g key={chart.mode} className="time-axis">
+        {chart.mode === 'monthly' &&
+          data.months.map((t) =>
+            t % stride === 0 && !labels.some((mark) => mark.month === t) ? (
+              <line
+                key={'m' + t}
+                x1={x(t)}
+                x2={x(t)}
+                y1={height}
+                y2={height + 3}
+                stroke="var(--axis)"
+                opacity=".68"
+              />
+            ) : null,
+          )}
+        {labels.map(({ month: t, text }) => (
+          <g key={t}>
+            <line x1={x(t)} x2={x(t)} y1={height} y2={height + 6} stroke="var(--axis)" />
+            <text x={x(t)} y={height + 24} textAnchor={!t ? 'start' : t === end ? 'end' : 'middle'}>
+              {text}
+            </text>
+          </g>
+        ))}
+      </g>
       {layout ? (
         <Bars data={data} chart={chart} />
       ) : fill && end > 0 ? (
         <>
           <polygon
             points={`0,${height} ${paths[1].join(' ')} ${width},${height}`}
-            fill="var(--invested-fill)"
-            opacity=".8"
+            fill={`url(#${id})`}
           />
           <polygon
-            className="engraving"
             points={paths[0].join(' ') + ' ' + paths[1].toReversed().join(' ')}
-            fill={`url(#${id})`}
+            fill={`url(#${id}-ink)`}
           />
         </>
       ) : null}
@@ -184,6 +199,7 @@ function ChartControls({
 }: Pick<Props, 'mode' | 'onMode'> & { asBars: boolean; setBars: (bars: boolean) => void }) {
   return (
     <div className="chart-toolbar">
+      <h2>Portfolio growth</h2>
       <PeriodSwitch mode={mode} onMode={onMode} />
       <div role="group" aria-label="Chart style" className="chart-shape">
         <button
@@ -235,9 +251,8 @@ function Legend({ data, chart }: { data: Data; chart: Geometry }) {
   const { lines, fill, balances } = data
   const { layout } = chart
   const sampled = layout?.interval
-  const basic = !layout && fill && lines.length === 2
   return (
-    <div className={basic ? 'legend chart-hidden' : 'legend'}>
+    <div className="legend">
       {lines.map((line, i) => {
         const bar = layout && i < balances
         const label = bar && fill && i === 0 ? 'Net earnings' : line.label
@@ -270,7 +285,12 @@ function Legend({ data, chart }: { data: Data; chart: Geometry }) {
           </span>
         )
       })}
-      {sampled ? <span>Bars every {duration(sampled)} plus endpoints</span> : null}
+      {sampled ? (
+        <span>
+          Bars every {chart.mode === 'monthly' ? sampled + ' months' : duration(sampled)} plus
+          endpoints
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -307,7 +327,7 @@ export function GrowthChart({ projections, active, currency, mode, onMode, goal 
     return point ? [{ ...line, value: point.value }] : []
   })
   const detail = projections.length === 1 ? projections[active][mode][pos] : null
-  const text = month === 0 ? 'Start' : duration(month)
+  const text = inspectionLabel(month, mode)
   const pointText = hover.map((p) => p.label + ' ' + money(p.value, currency))
   if (detail) pointText.push('Net earnings ' + money(detail.earnings, currency))
 
@@ -320,7 +340,6 @@ export function GrowthChart({ projections, active, currency, mode, onMode, goal 
 
   return (
     <section className="growth" aria-label="Growth chart">
-      <h2 className="chart-hidden">Portfolio growth</h2>
       <ChartControls mode={mode} onMode={onMode} asBars={asBars} setBars={setBars} />
       <p id={help} className="chart-hidden">
         Use the arrow keys to inspect each period. Home and End jump to the first and last values.
