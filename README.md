@@ -1,63 +1,60 @@
 # Compound
 
-**Investment and retirement planning by Michail Athanasios Peppas** · Version 3.1.1
+**Investment and retirement planning** · [Open the application](https://compound-projection.vercel.app/) · [User guide](docs/user-guide.md)
 
-[Open Compound](https://compound-projection.vercel.app/) · [User guide](docs/user-guide.md) · [Architecture](docs/architecture.md) · [Development and deployment](docs/development.md)
+Compound projects how contributions, withdrawals, investment returns, and fees change a portfolio over time. You can work backward from a savings goal, model a change in income, or estimate how long a portfolio can support retirement spending. The same cash flows can be evaluated under fixed returns, simulated returns, and historical U.S. equity returns.
 
-Compound projects how savings, spending, fees, and investment returns affect a portfolio. A plan can start with a single monthly contribution, grow into a sequence of investment phases, and extend through retirement. The application runs in the browser, requires no account, and works offline once its files are cached.
+The application runs in the browser. It requires no account and works offline after the first successful download and service worker installation.
 
-![Calculator showing projected growth, invested capital, earnings, and editable assumptions](docs/images/compound-desktop.png)
+![Calculator showing a 25-year projection with monthly contributions of €500](docs/images/compound-desktop.png)
 
-## Five ways to examine a plan
+## From a projection to a savings goal
 
-| Workspace | Question | Method |
+With the default assumptions, an initial investment of €10,000 and monthly deposits of €500 grow to **€462,290.03** in 25 years. Deposits arrive at month-end, and the nominal annual rate is 7% compounded monthly. The example assumes no fees or withdrawals.
+
+| Component | Amount |
+| --- | ---: |
+| Initial investment | €10,000.00 |
+| 300 monthly deposits | €150,000.00 |
+| Net earnings | €302,290.03 |
+| **Closing balance** | **€462,290.03** |
+
+To reach **€500,000** on the same schedule, open **Goal Planner** and solve for **Recurring contribution** with a nominal target. The minimum payment is **€546.56** per month. A payment of €546.55 falls short. The [worked calculation](docs/mathematical-model.md#worked-example) and [contribution formula](docs/solvers.md#contribution-example) show how these results follow from the same annuity equation.
+
+Choose **Apply to Calculator**, then **Analyze risk**. With the Calculator return and target unchanged, zero volatility reproduces the revised projection. With positive volatility, compare the probability of reaching the goal at least once with the probability of finishing at or above it. The difference is the share of paths that reach the goal and subsequently finish below it.
+
+## Workspaces and methods
+
+| Workspace | What it calculates | Method |
 | --- | --- | --- |
-| Calculator | How much will I accumulate? | [Event-based projection](docs/mathematical-model.md) with independent deposit and withdrawal schedules, fees, and inflation |
-| Goal Planner | What would it take to reach a target or sustain withdrawals? | [Bounded numerical search](docs/solvers.md#goal-planner) over initial capital, payments, return, or duration |
-| Investment Timeline | What happens when income or investment policy changes? | [Monthly phases](docs/timeline.md) with distinct rates, indexed cash flows, and dated transactions |
-| Retirement | When could savings fund future spending? | [Backward valuation and forward simulation](docs/solvers.md#retirement) with pension income and optional withdrawal taxation |
-| Risk Analysis | How would uncertain returns affect this plan? | [Seeded simulations](docs/risk.md), percentile paths, sensitivity heatmaps, stress scenarios, and historical replay |
+| Calculator | Balances, earnings, fees, and withdrawal shortfalls for up to three scenarios | [Cash-flow events and compound growth](docs/mathematical-model.md) |
+| Goal Planner | Required capital, contribution, rate, duration, or sustainable withdrawal | [Numerical search with payment constraints](docs/solvers.md#goal-planner) |
+| Investment Timeline | Growth across consecutive phases with changing assumptions and one-time transactions | [Monthly settlement and annual payment adjustments](docs/timeline.md) |
+| Retirement | Capital required at retirement, earliest financial independence, and spending gaps | [Discounted spending and monthly withdrawals](docs/solvers.md#retirement) |
+| Risk Analysis | Target probabilities, percentile bands, depletion, and the effect of early or late losses | [Seeded Monte Carlo simulation, sensitivity analysis, and historical replay](docs/risk.md) |
 
-## A reproducible example
+## Working with plans
 
-Start with €10,000 and add €500 at each month-end for 25 years. At a nominal annual rate of 7% compounded monthly, the [default projection](docs/mathematical-model.md#worked-example) ends at **€462,290.03**. Net invested capital accounts for €160,000.00 and net earnings for €302,290.03.
+- Use **Compare** to edit two or three Calculator scenarios and plot them together. **My plans** compares saved copies across all five workspaces.
+- The globe menu offers **12 languages and 29 currencies**. Currency determines formatting and the smallest payment increment. Changing currency leaves the numerical amounts unchanged.
+- The working draft and named plans stay in the current browser. Use [JSON backups](docs/user-guide.md#back-up-and-restore-plans) to move plans between devices. Anyone with a [shared link](docs/user-guide.md#share-a-plan) can read the assumptions it contains.
+- [Reports](docs/user-guide.md#review-and-export-a-report) include CSV tables, three-sheet Excel workbooks, and printable summaries or detailed statements. The browser can save the print view as a PDF.
 
-Open **Goal Planner** with the same assumptions and a €500,000 nominal target. The minimum recurring contribution is **€546.56**. [The solver](docs/solvers.md#search-method) checks feasibility at the currency’s smallest increment. One cent less misses the target.
-
-Apply the solution to Calculator and select **Analyze risk**. Set volatility to zero to reproduce the revised balance. Then increase volatility and inspect how often the account finishes at or above the target. The probability of reaching the goal at any point can be higher because the balance may subsequently fall.
-
-## Comparing outcomes
-
-Risk Analysis can also use an Investment Timeline or Retirement plan. Each source supplies its own cash flows, return assumptions, and horizon. Choose two inputs and an outcome for the sensitivity heatmap. For example, vary retirement age and monthly expenses to see how much capital would be missing or available at retirement. Each cell represents one fixed projection. The simulated probabilities come from a separate sample of return paths.
-
-Calculator compares up to three editable scenarios. **My plans** saves named copies of all five workspaces and compares two or three copies against the first selection. Inspect differences in assumptions alongside balances, goal solutions, retirement funding, and risk estimates.
-
-## Language, data, and reports
-
-Choose from 12 languages and regional formats including Arabic, Brazilian Portuguese, English, French, German, Greek, Hindi, Italian, Japanese, Korean, Simplified Chinese, and Spanish. Arabic uses right-to-left layout. The 29 currency choices set display and payment precision independently of language. Changing currency does not convert balances.
-
-- A **share link** opens an editable preview while preserving the recipient’s draft. Calculator links include all its scenarios. Other links carry the selected analysis and the inputs it needs. Anyone with the link can read those inputs.
-- Export a plan or the named library as a **JSON backup** for recovery or transfer. Imported historical market data stays in the current Risk Analysis view.
-- Download observations as **CSV** or an **XLSX workbook** with separate assumptions, results, and data sheets. Print a summary, annual report, or detailed monthly report, or save it as a PDF through the browser. The [user guide](docs/user-guide.md) explains what each format includes.
-
-## Run locally
+## Local development
 
 Use Node.js 24 or 26 and npm.
 
 ```bash
+git clone https://github.com/ntua-el21026/compound-calculator.git
+cd compound-calculator
 npm ci
 npm run dev
 ```
 
-With the Playwright browser binaries installed, run the build checks and browser suite.
+Open the address printed by Vite. No database, API key, or environment file is required.
 
-```bash
-npm run check
-WEBKIT=1 npm run e2e
-```
+The [architecture guide](docs/architecture.md) describes the TypeScript models, React interface, Web Workers, and browser storage. The [development guide](docs/development.md) covers the test suites, production build, and static deployment.
 
-The [development guide](docs/development.md) covers browser dependencies, production headers, offline checks, and deployment. The [architecture notes](docs/architecture.md) describe the TypeScript domain modules, React rendering, Web Workers, versioned storage, and static build.
+## Author
 
-## Interpretation
-
-All results depend on the entered assumptions. Retirement uses a fixed spending rule, pension eligibility age, and life horizon. Simulated probabilities depend on the chosen return distribution, sample size, and horizon. Historical replay applies a selected sequence of annual U.S. market returns to a plan’s cash flows. It cannot reconstruct price changes within each year.
+Michail Athanasios Peppas

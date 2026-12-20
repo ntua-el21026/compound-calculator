@@ -1,8 +1,19 @@
 # Investment Timeline
 
-[Project overview](../README.md) · [Calculator model](mathematical-model.md)
+[Project overview](../README.md) · [Calculator model](mathematical-model.md) · [Timeline controls](user-guide.md#investment-timeline)
 
-The [timeline model](../src/planning/timeline.ts) uses the active calculator scenario’s initial capital. Its phases supply the duration, effective annual return, annual management fee, inflation rate, and recurring cash flows. These inputs are independent of the calculator’s other settings. The default example illustrates 20 years of contributions followed by 10 years of withdrawals.
+The [timeline model](../src/planning/timeline.ts) uses the initial capital of the active Calculator scenario. Each phase sets its own duration, effective annual return, annual management fee, inflation rate, and recurring cash flows.
+
+## Example of a phase transition
+
+The default timeline covers 30 years. Both phases settle recurring payments at month-end and adjust them for inflation on each phase anniversary.
+
+| Months | Gross annual return | Annual fee | Inflation | Initial monthly payment |
+| --- | ---: | ---: | ---: | --- |
+| 1–240 | 7% | 0.3% | 2% | Deposit €500 |
+| 241–360 | 4% | 0.2% | 2% | Withdraw €2,000 |
+
+With EUR selected, the example also includes a €5,000 deposit in month 96 and a €12,000 withdrawal in month 180. The monthly deposit rises to €510 in month 13. After the last contribution in month 240, the second phase starts with a €2,000 withdrawal request in month 241. The first increase to €2,040 takes effect in month 253. Inflation continues to affect the purchasing power of the portfolio across the transition.
 
 ## Phases and transactions
 
@@ -50,10 +61,14 @@ Timeline inflation ranges from −99% to 1,000% per year, keeping the cumulative
 
 The chart plots monthly nominal balances and purchasing power on a common scale. Vertical lines mark phase boundaries. Each diamond identifies a month with one or more one-time transactions. Tap the chart, use the arrow keys to move one month, or use Page Up and Page Down to move a year. Home and End select the endpoints. The transaction controls cycle through marked months. The selected month shows the phase, balances, deposits, funded withdrawals, and any one-time amounts or shortfall.
 
-The monthly report includes the initial observation. Deposit and request columns include one-time amounts. The two one-time columns identify the portions of those totals attributable to individual transactions, aggregated by month. The withdrawals column records only fulfilled requests. Before display rounding, each row reconciles as
+The monthly report includes the initial observation. Deposit and request columns include one-time amounts. The two one-time columns show the portions of those totals attributable to one-time transactions. Adding these columns to the totals would count the same payments twice. The withdrawals column records only fulfilled requests. Before display rounding, each row reconciles as
 
 $$
 \text{Closing}=\text{Opening}+\text{Deposits}-\text{Withdrawals}+\text{Gross earnings}-\text{Fees}.
 $$
+
+Annual reports sum activity over each 12-month interval and retain the closing balance at its end. If a reporting interval crosses a phase boundary, the report lists the range of phases. The [risk model](risk.md) preserves these payment dates and the phase-specific fees when simulating returns.
+
+## Verification
 
 The [numerical tests](../tests/timeline.test.ts) cover partial years, a closed-form annuity with a lump sum, anniversary resets, transaction order, replenishment after depletion, severe deflation, and input bounds. Seeded property tests compare single-phase trajectories with the calculator and check monthly reconciliation across generated phases. [Browser tests](../e2e/timeline.spec.ts) exercise phase edits, transaction markers, keyboard inspection, persistence, CSV reconciliation, and responsive Greek labels.

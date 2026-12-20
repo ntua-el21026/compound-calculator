@@ -1,20 +1,24 @@
 # Risk Analysis
 
-[Project overview](../README.md) · [Calculator model](mathematical-model.md)
+[Project overview](../README.md) · [Risk controls](user-guide.md#risk-analysis) · [Historical market replay](#historical-market-replay)
 
-**Projection source** links Risk Analysis to one of three models in the active plan. **Edit source** opens that workspace. Switching sources leaves the underlying inputs unchanged. Older plans without a source selection use Calculator.
+Risk Analysis holds the plan’s payment rules fixed and changes how returns are generated. A Monte Carlo simulation estimates frequencies across many paths. A stress scenario specifies a particular change in returns. Historical replay applies a sequence of observed annual returns. The sensitivity table evaluates changes to two inputs at a time under fixed returns.
 
-| Source              | Assumptions used for every path                                                                                                                                                                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Calculator          | The active scenario supplies initial capital, duration, recurring contributions and withdrawals, annual payment adjustments, and management fees. The expected return follows its gross effective annual return until overridden.                               |
-| Investment Timeline | The active scenario supplies initial capital. Each phase sets its own duration, gross return, fee, inflation, cash flows, indexing, and payment timing. One-time transactions remain at the specified month-end.                                                |
-| Retirement          | Existing investments earn the accumulation rate through the retirement date and the retirement rate thereafter. Savings, expenses, and pension income follow the source’s price index. Monthly savings stop at retirement. There is no separate management fee. |
+## Projection sources
 
-The default nominal target is the Calculator goal when that source is selected and a goal is set. Otherwise it is 400,000 units of the selected currency. A manually entered target applies across sources. **Use calculator assumptions** clears both the target and the Calculator return override. Timeline and Retirement always retain their own rates. Switching away from Calculator discards an invalid return entry and preserves a valid override for the next time you select Calculator.
+Choose **Projection source** to select a model from the current plan. **Edit source** opens its inputs. Switching sources leaves the underlying plan unchanged.
+
+| Source | Starting balance and cash flows | Return assumptions |
+| --- | --- | --- |
+| [Calculator](mathematical-model.md) | The active scenario’s capital, payment schedules, timing, and annual adjustments | Gross effective annual return or a manual override, less the effect of the management fee |
+| [Investment Timeline](timeline.md) | The active scenario’s capital, each phase’s indexed payments, and one-time transactions | Each phase’s gross return, management fee, and inflation rate |
+| [Retirement](solvers.md#retirement) | Existing investments, indexed savings, pension income, expenses, and withdrawal tax | Separate returns after fees for accumulation and retirement |
+
+For Calculator, the nominal target defaults to the active scenario’s goal if one is set. All other cases default to 400,000 units of the selected currency. A manually entered target applies across sources. **Use calculator assumptions** clears both overrides. Switching away from Calculator discards an invalid return entry and preserves a valid one for later use. Timeline and Retirement always use their own rates.
 
 The [source adapter](../src/planning/riskSource.ts) compiles the chosen deterministic schedule once. It preserves requested withdrawals, so simulated paths can fund payments that the deterministic balance could not cover. Retirement draws the positive difference between indexed expenses and pension income divided by one minus the withdrawal tax rate. A missed gross payment becomes a net spending shortfall after applying that same tax rate. Pension income above expenses does not enter the portfolio.
 
-The simulation reports nominal balances and an inflation-adjusted final median. Deterministic inflation changes cash flows where the source indexes payments. Calculator inflation affects purchasing power only. An unrepresentable purchasing-power result leaves nominal outcomes intact. At zero volatility, the Calculator combines growth and price exponents directly, retaining real value even if both nominal balance and price level underflow. For stochastic paths, a severely underflowed balance and price index can make the real median unavailable.
+The simulation reports nominal balances and the final median in today’s money. Inflation changes cash flows only where the source indexes payments. In Calculator it affects purchasing power alone. If a real value cannot be represented reliably, the interface retains the nominal results.
 
 ![A retirement projection showing the nominal median and the distribution of possible outcomes.](images/compound-risk.png)
 
@@ -26,7 +30,7 @@ $$
 X_m = \frac{\ln(1+r_m)-\sigma^2/2}{12} + \frac{\sigma}{\sqrt{12}}Z_m.
 $$
 
-For a constant annual return assumption $r$, the expected product of 12 monthly factors $e^{X_m}$ is $1+r$ before fees. Across phase boundaries, the expectation is the product of the applicable monthly factors $(1+r_m)^{1/12}$. The variance adjustment follows the [lognormal moment formula](https://www.columbia.edu/~ks20/FE-Notes/4700-07-Notes-GBM.pdf). A cash-free interval of $\Delta t$ years within month $m$ multiplies the balance by
+For a constant annual return assumption $r$, the expected product of 12 monthly factors $e^{X_m}$ is $1+r$ before fees. Across phase boundaries, the expectation is the product of the applicable monthly factors $(1+r_m)^{1/12}$. The variance adjustment follows the lognormal expectation derived in Karl Sigman’s [*Geometric Brownian Motion*](https://www.columbia.edu/~ks20/FE-Notes/4700-07-Notes-GBM.pdf) (equation 2). A cash-free interval of $\Delta t$ years within month $m$ multiplies the balance by
 
 $$
 \exp\left[\left(12X_m+\ln(1-f)\right)\Delta t\right].
@@ -37,6 +41,8 @@ The [path evaluator](../src/planning/risk.ts) distributes the sampled log return
 The assumptions exclude serial correlation, changes in market regimes, and time-varying volatility. A larger sample reduces sampling error but cannot correct a misspecified return distribution. The probabilities describe the chosen model and inputs.
 
 ## Reproducibility and limits
+
+The default run uses 2,000 paths, an annual log volatility of 15%, and seed 1729. To reproduce a run, retain the source inputs, return override if applicable, target, volatility, path count, and seed. A [JSON backup](user-guide.md#back-up-and-restore-plans) records these settings. The seed alone determines the random sequence, while the plan determines how those draws affect balances.
 
 A positive integer seed initializes the MINSTD recurrence
 
@@ -65,9 +71,13 @@ For $N$ paths, $M$ months, $E$ payment events per path, and $Y$ reported dates, 
 - **Depletion risk** counts paths on which at least one positive withdrawal exhausts the available balance, including exact payment. A later deposit can replenish the account.
 - **Withdrawal shortfall** counts paths on which at least one request goes partly or fully unpaid.
 
-Each percentage divides the count by the full sample size. For an estimated proportion $\hat p$, the approximate Monte Carlo standard error is $\sqrt{\hat p(1-\hat p)/N}$. At a proportion of 0.5 and 2,000 paths this is about 1.12 percentage points. A zero count in a finite sample does not establish impossibility.
+An exactly funded final withdrawal counts as depletion without a shortfall. In Retirement, **Withdrawal shortfall** measures the fraction of paths with uncovered spending. A plan with a low final balance can still pay every expense.
 
-The percentile chart shows the initial balance, annual observations, and any final partial year. At each date, the algorithm sorts balances and interpolates between adjacent values at zero-based rank $(N-1)p$. P50 is the median. P10–P90 and P25–P75 show the central 80% and 50% of balances at that date. A line joining successive medians can combine observations from different paths. Exports contain all five percentiles and elapsed months at the selected monthly or annual frequency.
+Each percentage divides the count by the full sample size. For an estimated proportion $\hat p$, the approximate Monte Carlo standard error is $\sqrt{\hat p(1-\hat p)/N}$. At a proportion of 0.5 and 2,000 paths this is about 1.12 percentage points. A zero count in a finite sample does not establish impossibility. This standard error measures variation from sampling alone. It excludes uncertainty about the return and volatility assumptions.
+
+The percentile chart shows the initial balance, annual observations, and any final partial year. At each date, the algorithm sorts balances and interpolates between adjacent values at zero-based rank $(N-1)p$. P50 is the median. P10–P90 and P25–P75 show the central 80% and 50% of balances at that date. A line joining successive medians can combine observations from different paths. The bands describe balances at individual dates. They do not give the probability that a path stays inside a band for the entire horizon.
+
+The CSV contains elapsed months and all five percentiles at annual closes, including the final partial year. The [report detail setting](user-guide.md#review-and-export-a-report) controls the observations in print and Excel reports.
 
 The histogram groups final balances into ten equal-width intervals from the sample minimum to the maximum. Intervals include their lower endpoint. Only the last includes its upper endpoint. Identical final balances produce one interval. The horizontal axis uses the observed range, which can widen substantially when a few paths have high returns.
 
@@ -83,19 +93,30 @@ The [sensitivity grid](../src/planning/riskGrid.ts) evaluates deterministic comb
 
 Outcomes include final nominal balance, purchasing power, nominal net earnings, and whether the terminal balance meets the nominal target. Retirement also reports the minimum required reserve and signed funding difference at retirement. A positive difference represents a surplus. A negative difference represents additional capital needed. Both use the currency’s minor unit. Inflation can produce a constant row or column for nominal outcomes without indexed payments.
 
-The stress table compares the steady return with a return two percentage points lower and with two shocks. The early shock multiplies the gross growth factor by 0.70 over the first 12 months. The late shock applies the same multiplier over the last 12 months. For a shorter horizon of $m$ months, both use $0.70^{m/12}$. The resulting market growth is identical in the two shock scenarios. Differences in terminal balances arise from payment timing and withdrawal constraints.
+### Timing of losses
 
-For example, consider 10,000 of starting capital and withdrawals of 1,000 at each year-end. A 50% loss followed by a 100% gain leaves 7,000. Reversing those returns leaves 8,500. Both return sequences would have preserved the original capital without withdrawals.
+The stress table compares the source projection with three alternatives. One reduces each annual return by two percentage points. The other two change the timing of a single shock. The early shock multiplies the gross growth factor by 0.70 over the first 12 months. The late shock applies the same multiplier over the last 12 months. For a shorter horizon of $m$ months, both use $0.70^{m/12}$. The resulting market growth is identical in the two shock scenarios. Differences in terminal balances arise from payment timing and withdrawal constraints.
+
+For example, start with €10,000 and withdraw €1,000 at each year-end. Both sequences below have the same cumulative return before withdrawals.
+
+| Order of returns | After the first withdrawal | After the second withdrawal |
+| --- | ---: | ---: |
+| −50%, then +100% | €4,000 | €7,000 |
+| +100%, then −50% | €19,000 | €8,500 |
+
+After an early loss, the first €1,000 withdrawal consumes a larger share of the remaining capital. Less money participates in the subsequent recovery.
 
 ## Historical market replay
 
 Historical replay uses the annual U.S. three-factor CSV from the [Kenneth R. French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html). Download the **Fama/French 3 Factors** CSV archive, extract it, and select the CSV under **Historical market replay**. The application reads the annual table locally. The source data is excluded from the application bundle, saved plans, backups, and shared links. The replay CSV contains the year and calculated closing balance only.
 
-The [reader](../src/planning/history.ts) reconstructs each calendar year’s gross U.S. equity market return by adding the published `Mkt-RF` and `RF` percentages, subject to source rounding. The [factor definitions](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/f-f_factors.html) describe the market universe, weighting, and risk-free series. The other factors do not enter the calculation.
+The [file selector](../src/workspaces/Replay.tsx) accepts files up to 500,000 bytes. The [reader](../src/planning/history.ts) looks for the section headed `Annual Factors: January-December`, followed by the year column and `Mkt-RF`, `SMB`, `HML`, and `RF`. It requires consecutive years and rejects missing market or risk-free observations. If the file is rejected, select the original extracted CSV without resaving it in a spreadsheet editor.
+
+The reader reconstructs each calendar year’s gross U.S. equity market return by adding the published `Mkt-RF` and `RF` percentages, subject to source rounding. The [factor definitions](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/f-f_factors.html) describe the market universe, weighting, and risk-free series. The other factors do not enter the calculation.
 
 Choose a starting year with enough consecutive annual observations for the plan. Each year’s gross return replaces the selected source’s return and accrues geometrically between its cash events, with the same fee and withdrawal rules as the simulation. A partial final year uses a geometric fraction of that year’s full return. This approximation smooths within-year volatility and uses information from the entire last year. It cannot reconstruct actual intra-year prices or support a point-in-time trading backtest.
 
-Display currency does not perform exchange-rate conversion. Record the source file vintage, plan parameters, and starting year to reproduce a result. The publisher may revise historical observations.
+The selected currency sets the unit of account. The model applies no foreign exchange adjustment to the U.S. returns. To reproduce a replay, retain the original local CSV, the plan, and the starting year. The publisher may revise historical observations.
 
 ## Verification
 

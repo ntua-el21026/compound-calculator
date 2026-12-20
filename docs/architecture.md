@@ -2,7 +2,15 @@
 
 [Compound](../README.md) · [Development and deployment](development.md)
 
-Compound 3.1.1 is a static React application written in strict TypeScript. The browser evaluates plans, validates imported data, and builds reports. The financial modules expose numerical results independently of React so the same models can serve the interactive views, background calculations, and tests.
+Compound is a static React application written in strict TypeScript. The browser validates inputs, evaluates projections, and generates reports. The financial modules are independent of React. Interactive views, background workers, and tests call the same model functions.
+
+## How a change reaches the screen
+
+1. [Startup](../src/main.tsx) selects a language and loads a local draft or an isolated preview from a shared link.
+2. [App](../src/App.tsx) holds the current session. Each edit replaces the affected scenario or workspace settings. Unchanged Calculator scenarios retain their memoized projections.
+3. [Calculator validation](../src/state.ts) checks the scenario before calling the projection engine. Invalid inputs suppress the previous result. If only purchasing power falls outside the numerical range, the application retries the nominal calculation without inflation.
+4. Goal Planner uses the active Calculator scenario. Investment Timeline reads only its initial capital. Retirement has independent inputs. Risk Analysis builds an event schedule from the selected source.
+5. The interface renders the resulting observations and prepares [reports](#reporting) for the active workspace and language. The [persistence layer](#persistence-and-migration) saves valid edits unless the session is a shared preview.
 
 ## Calculation boundaries
 
@@ -19,23 +27,21 @@ Compound 3.1.1 is a static React application written in strict TypeScript. The b
 | [Historical input](../src/planning/history.ts) | Validation of consecutive annual observations from a user-selected file |
 | [Comparison](../src/planning/compare.ts) | Evaluation of each saved plan across all five workspaces |
 
-The calculator uses an integer clock so every supported payment boundary is exactly representable. It accrues between cash events and observes the balance at reporting dates. Monthly and yearly views share the same trajectory. The [model notes](mathematical-model.md) define the rate conventions, settlement order, fee attribution, and withdrawal tolerance.
-
-[Application state](../src/state.ts) validates calculator inputs before invoking the engine. Invalid fields and numerical range errors suppress stale projections. In [App](../src/App.tsx), an edit replaces the affected scenario object. Memoized projections retain the results of unchanged scenarios. Goal Planner varies one input in the active scenario. Investment Timeline takes its starting balance from that scenario. Retirement has independent inputs.
+The [Calculator model](mathematical-model.md) divides each year into 56,940 integer ticks. This places daily, weekly, and monthly events on the same clock. A reporting date can fall between payments. The engine computes the balance at that date without resetting the accrual interval, so monthly and annual views describe the same trajectory.
 
 ### Monetary thresholds
 
-Currency precision enters the model when a result represents an amount someone could contribute or withdraw. The [currency rules](../src/finance/currency.ts) use whole units for CLP, JPY, and KRW, thousandths for BHD and KWD, and hundredths for the other supported currencies. The goal solver searches integer multiples of the increment. Retirement keeps the unrounded reserve alongside the smallest sufficient amount, using the same reserve test for financial independence. Required additions round up and removable surpluses round down. The forward payment sequence determines whether the account funds all expenses. See [solver assumptions and examples](solvers.md).
+The models retain full precision between payments. When a result specifies a contribution, withdrawal, or funding requirement, the solver uses the smallest increment of the selected currency. The [currency rules](../src/finance/currency.ts) use whole units for CLP, JPY, and KRW, thousandths for BHD and KWD, and hundredths for the other supported currencies. The goal solver searches integer multiples of the increment. Retirement keeps the unrounded reserve alongside the smallest sufficient amount, using the same reserve test for financial independence. Required additions round up and removable surpluses round down. The forward payment sequence determines whether the account funds all expenses. See [solver assumptions and examples](solvers.md).
 
 ### Risk sources
 
-Risk Analysis accepts Calculator, Investment Timeline, or Retirement as its projection source. The compiler builds the event schedule once and reuses it across paths. Calculator retains submonthly payment timing. Timeline retains phase boundaries, annual adjustments, and dated transactions. Retirement preserves indexed savings, pension offsets, and gross withdrawal requests. Any unpaid retirement request is translated back to missed spending after tax.
+Risk Analysis accepts Calculator, Investment Timeline, or Retirement as its projection source. The [source adapter](../src/planning/riskSource.ts) builds the event schedule once per simulation and reuses it across paths. Calculator retains submonthly payment timing. Timeline retains phase boundaries, annual adjustments, and dated transactions. Retirement preserves indexed savings, pension offsets, and gross withdrawal requests. Any unpaid retirement request is translated back to missed spending after tax.
 
-The simulation uses the source projection at zero volatility. Otherwise it samples monthly log returns with a seeded generator and settles cash flows on the compiled schedule. The [risk model](risk.md) distinguishes final target attainment, attainment at any observation, exhaustion, and unpaid withdrawals. A path outside the supported numeric range stops the run, preserving the sample denominator. The sensitivity grid evaluates deterministic alternatives independently. A failed cell can be unavailable while the other cells remain valid.
+The simulation uses the source projection at zero volatility. Otherwise it samples monthly log returns with a seeded generator and settles cash flows on the compiled schedule. The [risk model](risk.md) distinguishes final target attainment, attainment at any observation, exhaustion, and unpaid withdrawals. If a path exceeds the supported range, the run stops. This avoids bias from silently discarding extreme outcomes. The sensitivity grid evaluates each deterministic alternative independently, so one unavailable cell leaves the remaining cells intact.
 
 ## Scheduling and rendering
 
-The four planning views load on demand. Four dedicated Web Workers keep the most expensive operations off the rendering thread.
+React loads Goal Planner, Investment Timeline, Retirement, and Risk Analysis on demand. The application delegates four kinds of work to dedicated Web Workers.
 
 | Worker | Work performed |
 | --- | --- |
@@ -44,7 +50,7 @@ The four planning views load on demand. Four dedicated Web Workers keep the most
 | [Sensitivity](../src/planning/riskGrid.worker.ts) | Recompute the selected axes, outcome, and timeline phase without rerunning the simulation |
 | [Saved comparison](../src/planning/compare.worker.ts) | Evaluate selected snapshots and retain only terminal risk samples for comparison |
 
-Changed inputs supersede prior jobs. The interface associates responses with the request or selected plans that produced them. Reports must match both the current session and language. This prevents a previous numerical result from appearing in an export during an edit.
+When inputs change, the interface discards results from superseded requests. The [report selection logic](../src/App.tsx) also checks the session and language before enabling exports. Changing a sensitivity axis replaces the grid job while leaving the Monte Carlo sample intact.
 
 [Chart preparation](../src/chart.ts) aligns calculator scenarios on a common time axis. Each ends at its own horizon. Where a partial final year introduces a date, continuing scenarios use actual monthly observations. Negative earnings and net withdrawals use signed series. The [workspace components](../src/workspaces/) render SVG charts, keyboard inspection controls, and a sensitivity table with selectable cells.
 
@@ -67,7 +73,23 @@ The [library](../src/library.ts) distinguishes the editable session from named s
 | `compound:library:v2` | Named version 2 snapshots |
 | `compound:theme:v1` and `compound:language` | Local display preferences |
 
-A browser with only version 1 data starts in Calculator and receives default settings for the planning models. Automatic saves require valid inputs and compare both stored draft records with the versions last read or saved by the tab. A conflict leaves the newer draft intact and prompts the user to reload. Where supported, Web Locks serialize these checks and writes across tabs. Browsers without Web Locks and pending saves at page exit use the same version check without a lock. Named copies change through explicit library operations. An intervening library change in another tab prevents a stale write.
+When only version 1 settings exist, Compound opens Calculator and initializes the other workspaces with their defaults.
+
+### Concurrent edits
+
+The two draft keys remain separate for compatibility. [Draft storage](../src/library.ts) records the serialized values last read or saved by the tab. Before writing, it compares both stored records with the proposed and expected values.
+
+- If both records already match the proposed values, the save succeeds without a write.
+- If either record has changed since the tab last read it, the save stops and the interface prompts the user to reload.
+- Otherwise, the application writes the Calculator settings followed by the planning settings.
+
+Where available, Web Locks serialize ordinary saves and preview actions across cooperating tabs. Browsers without Web Locks and pending saves during `pagehide` use the version check alone. The two storage writes are separate operations. The lock cannot roll back the first write if the second fails.
+
+The [named library](../src/components/Library.tsx) has a separate conflict check. An intervening edit to the stored collection requires reopening **My plans** before saving further changes.
+
+### Backup format
+
+A JSON backup contains a `version` of `2` and an `entries` array. Each entry contains a `name` and a `data` object representing the entire session. A single-plan backup uses the same structure with one entry. Names are unique within the library and limited to 60 characters.
 
 JSON import accepts a legacy calculator payload, a session, or a named collection. Validators reject unexpected keys, out-of-domain settings, invalid calculator projections, and excessive counts before merging any entries. Input files are limited to 1 MiB and the library to 40 entries. Imports resolve name collisions without overwriting existing copies. Structural validity cannot guarantee a feasible goal or a simulation within numerical bounds.
 
@@ -81,13 +103,13 @@ Link versions are independent of storage versions. The application reads base64u
 | `#plan=2.` | Legacy calculator settings plus a single planning model |
 | `#plan=3.` | Selected workspace, currency, and only the inputs needed for that analysis |
 
-For version 3, Goal Planner includes the active scenario, Timeline includes starting capital and phases with transactions, and Retirement includes its own inputs. Risk links include the selected source and its sensitivity configuration. Names, unrelated plans, theme, language, and historical files stay outside these links.
+[Version 3 links](../src/library.ts) carry the active scenario and solver settings for Goal Planner, starting capital and the phase and transaction schedules for Timeline, or the retirement inputs for Retirement. Risk links carry the selected source, its required inputs, the simulation parameters, and the sensitivity settings for that source. The application fills omitted workspaces from defaults. Named copies, theme, language, and historical files stay outside the link.
 
 On load, the application removes the fragment from the address bar. A valid link opens an editable preview with automatic draft writes suspended. Returning reads and validates the current draft without writing to storage. Explicit replacement captures that draft for undo. The recipient can also save a named copy independently. An invalid link leaves the draft in place. URL fragments stay out of HTTP requests, but anyone with a link can decode its inputs.
 
 ## Reporting
 
-The [calculator breakdown](../src/breakdown.ts) paginates 12 rows on screen. Its CSV includes every observation at the selected display interval, with a decimal point and the currency’s precision. Planning CSV exports use the workspace’s source rows. Risk CSV reports annual percentiles and includes any partial final year.
+The [Calculator breakdown](../src/breakdown.ts) shows 12 rows per page. Its CSV includes every observation at the selected display interval and uses a decimal point with the currency’s precision. [Planning CSV exports](../src/reports.ts) serialize numeric cells directly. Goal Planner, Timeline, and Retirement export monthly observations. Risk Analysis exports annual percentiles and includes any partial final year.
 
 [Report preparation](../src/reports.ts) combines assumptions, results, chart series, and observations for print and XLSX. Annual detail is the default. Calculator supplies its own annual accounting rows. Other models sum period activity and preserve closing balances or quantiles at the end of each period. A partial final period remains visible. Assumptions retain the original rate convention and payment timing.
 
@@ -99,4 +121,6 @@ The [print lifecycle](../src/usePrinting.ts) updates React synchronously before 
 
 Vite emits local assets, language bundles, code chunks, and workers. A [build step](../scripts/offline.mjs) hashes their paths and contents with the service worker source. The [service worker](../scripts/worker.js) caches the manifest as a unit, including modules the user has not opened. Navigation tries the network first and falls back to the cached shell on connection failure. Only listed same-origin assets use the static cache. No financial inputs enter the asset manifest.
 
-The [deployment policy](../vercel.json) restricts scripts, workers, and connections to the application origin and disables framing. Local preview uses the same headers. New workers wait for earlier clients to close before clearing obsolete application caches. Historical replay accepts a local file through the browser’s file picker.
+A new service worker waits for earlier clients to close before clearing obsolete application caches. Deleting the cache removes the offline application files. The working draft and named plans use local storage independently of that cache.
+
+The [deployment policy](../vercel.json) restricts scripts, workers, and connections to the application origin and disables framing. Local preview uses the same headers. See [static deployment](development.md#static-deployment) for hosting requirements.
