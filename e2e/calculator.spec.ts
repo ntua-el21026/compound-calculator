@@ -19,6 +19,13 @@ async function settleAssets(page: Page) {
   ).toBe(true)
 }
 
+async function leaveCalculator(page: Page) {
+  // WebKit cancels an in-flight service worker request on deliberate navigation.
+  // Wait for installation so the fixture still fails on any actual asset error.
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+  await page.goto('about:blank')
+}
+
 const test = base.extend({
   page: async ({ page, baseURL }, use) => {
     const errors: string[] = []
@@ -273,7 +280,7 @@ test('copies a summary and restores a shared plan independently of browser stora
   expect(url.origin).toBe(new URL(page.url()).origin)
   expect(url.search).toBe('')
   await page.evaluate(() => localStorage.clear())
-  await page.goto('about:blank')
+  await leaveCalculator(page)
   await page.goto(url.href)
   await expect(balance(page)).toHaveText('€433,662.94')
   // A restored document starts its own requests. The stylesheet can also
@@ -287,7 +294,7 @@ test('copies a summary and restores a shared plan independently of browser stora
 test('rejects broken imports and recovers from incomplete editing without stale results', async ({
   page,
 }) => {
-  await page.goto('about:blank')
+  await leaveCalculator(page)
   await page.goto('/#plan=invalid!')
   await expect(balance(page)).toHaveText(defaultBalance)
   const years = field(page, 'Years')
