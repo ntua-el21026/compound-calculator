@@ -5,10 +5,10 @@ export { defaultPlan, type Flow, type Plan, type Projection, type Row } from './
 export { validate } from './validate'
 
 // LCM of 365, 52 and 12. Every supported payment and report date is integral.
-const year = 56_940
-const month = year / 12
+export const year = 56_940
+export const month = year / 12
 
-function checked(amount: number) {
+export function checked(amount: number) {
   if (!Number.isFinite(amount) || Math.abs(amount) > 1e13) {
     throw new RangeError(
       'Projected amounts exceed 10 trillion. Reduce the horizon, rate or payments.',
@@ -18,7 +18,7 @@ function checked(amount: number) {
 }
 
 // Kahan summation retains small changes over tens of thousands of daily payments.
-class Sum {
+export class Sum {
   private error = 0
   value: number
 
@@ -39,13 +39,13 @@ class Sum {
   }
 }
 
-function grossLogRate({ rate, convention, compound }: Plan) {
+export function grossLogRate({ rate, convention, compound }: Plan) {
   if (convention === 'apy') return Math.log1p(rate / 100)
   if (convention === 'monthly') return 12 * Math.log1p(rate / 100)
   return compound === 'continuous' ? rate / 100 : compound * Math.log1p(rate / (100 * compound))
 }
 
-function schedule(flow: Flow | null) {
+export function schedule(flow: Flow | null) {
   const step = flow ? year / flow.frequency : Infinity
   const atStart = flow?.timing === 'begin'
   // Zero flows have no economic effect. A positive fixed change can turn a
@@ -102,15 +102,33 @@ function report(current: Snapshot, previous: Snapshot = current): Row {
   }
 }
 
+// Cancellation of previous payments can leave a few ULPs of the original
+// principal. Limit the tolerance to a tiny fraction of this payment too.
+export function withdrawalTolerance(
+  initial: number,
+  deposits: number,
+  withdrawals: number,
+  available: number,
+  amount: number,
+) {
+  return Math.min(
+    2 * Number.EPSILON * Math.max(initial, deposits, withdrawals, available),
+    Math.min(amount, available) * 1e-10,
+  )
+}
+
+export function netLogRate(grossRate: number, feeRate: number) {
+  // An exactly offsetting fee can differ by one or two ULPs after rate conversion.
+  return Math.abs(grossRate - feeRate) <= 2 * Number.EPSILON * feeRate ? 0 : grossRate - feeRate
+}
+
 export function calculate(plan: Plan): Projection {
   const errors = Object.values(validate(plan))
   if (errors.length) throw new RangeError(errors[0])
 
   const grossRate = grossLogRate(plan)
   const feeRate = -Math.log1p(-plan.fee / 100)
-  // An exactly offsetting fee can differ by one or two ULPs after rate conversion.
-  const netRate =
-    Math.abs(grossRate - feeRate) <= 2 * Number.EPSILON * feeRate ? 0 : grossRate - feeRate
+  const netRate = netLogRate(grossRate, feeRate)
   const inflationRate = plan.inflation === null ? null : Math.log1p(plan.inflation / 100)
   const horizon = plan.years * year + plan.months * month
   const deposit = schedule(plan.deposit)
@@ -144,11 +162,12 @@ export function calculate(plan: Plan): Projection {
       const available = balance.value
       const fulfilled = Math.min(available, amount)
       withdrawals.add(fulfilled)
-      // Cancellation of previous payments can leave a few ULPs of the original
-      // principal. Limit the tolerance to a tiny fraction of this payment too.
-      const roundoff = Math.min(
-        2 * Number.EPSILON * Math.max(plan.initial, deposits.value, withdrawals.value, available),
-        Math.min(amount, available) * 1e-10,
+      const roundoff = withdrawalTolerance(
+        plan.initial,
+        deposits.value,
+        withdrawals.value,
+        available,
+        amount,
       )
       if (amount >= available - roundoff) {
         if (amount > available + roundoff) shortfall.add(amount - available)

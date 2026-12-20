@@ -2,9 +2,23 @@
 
 [Compound](../README.md) · [Open the application](https://compound-projection.vercel.app/)
 
-Compound updates a projection as investment assumptions change. The main workspace places the projected balance and growth chart alongside the investment editor on desktop. On mobile, the result appears above the editor. Cash-flow schedules and advanced settings expand within the editor.
+The calculator is the starting point for a new session. The five workspace controls remain available across desktop and mobile layouts. On a small screen, use **Edit inputs** to jump from a planning result to its assumptions. The selected workspace reopens on the next visit.
 
-## Start a projection
+## Choose a workspace
+
+**Calculator** projects one to three scenarios. The active scenario supplies the baseline for Goal Planner and Risk Analysis. Investment Timeline uses its starting capital only. Retirement has a separate budget. A named copy saves all five workspaces together.
+
+**Goal Planner** solves for starting capital, a recurring contribution, a duration, a rate, or a sustainable withdrawal. Choose a nominal target or a target in today's money. The withdrawal calculation uses a separate reserve. A reserve of zero allows exhaustion at the end of the plan. A request that cannot be paid in full fails the feasibility test. **Apply to Calculator** changes the active scenario after a solution is available. See [solver assumptions and precision](solvers.md).
+
+**Investment Timeline** lets you add phases and select one to edit. Each phase specifies an investment return, fee, inflation rate, payment timing, and monthly amounts. Choose an annual change or link a flow to inflation. Add one-time deposits and withdrawals by month. Inspect the chart at a phase boundary or jump between transaction markers. The [timeline model](timeline.md) explains how scheduled and one-time payments interact.
+
+**Retirement** uses your current age, retirement age, life expectancy, investments, monthly saving, spending, net pension, and returns before and after retirement. Enter amounts in today's money. Optional tax applies to gross portfolio withdrawals. Read the projected portfolio alongside the required reserve. The estimated financial independence date is the first modeled month when the reserve can fund remaining spending, with pension eligibility held fixed. The [retirement model](solvers.md#retirement) explains what happens when the budget is underfunded.
+
+**Risk Analysis** uses the calculator's cash flows, fees, and horizon. Set the expected annual return, annual log volatility, target, number of paths, and seed. Changing the seed generates another sample. Compare the chance of finishing above target with the chance of reaching it at any month-end. Inspect the percentile chart, distribution, stress table, and sensitivity grid. The [risk model](risk.md) explains sample uncertainty, sequence effects, and historical replay.
+
+Under **Historical market replay**, follow the data link, extract the US three-factor CSV, and select it locally. Choose a starting year. The plan must fit within consecutive annual observations. The file stays in memory while this workspace is open. Its source observations are excluded from shared links and backups.
+
+## Start a calculator projection
 
 Set four values in **Investment plan**:
 
@@ -19,7 +33,7 @@ The initial example contains €10,000, €500 deposited at each month-end, 7% n
 
 A temporarily incomplete or invalid field pauses the projection and displays an explanation. The calculator resumes when all inputs are valid. Invalid drafts do not replace the last valid settings saved in the browser.
 
-Use a period as the decimal separator. A comma followed by one or two digits is also accepted for decimal keyboards. Commas in groups of three indicate thousands.
+In English, use a period as the decimal separator. A comma followed by one or two digits is also accepted for decimal keyboards. Commas in groups of three indicate thousands. In Greek, use a comma for decimals and a period for thousands.
 
 ## Choose an interest convention
 
@@ -131,31 +145,30 @@ Expand **Breakdown** for the selected plan's monthly or yearly accounting rows. 
 
 **Export CSV** beside the breakdown, or **Share → Download CSV**, downloads every row for the selected plan and interval. Pagination and the disclosure's open or closed state do not limit the export. Conditional columns include purchasing power and withdrawal shortfalls when applicable.
 
-Choose **Share → Print** to open the browser's print interface. The report includes the active plan's assumptions, chart, summary, and full selected table. Use the browser's PDF destination to save a PDF. Printed tables retain the financial accounting order and split wide reports into readable sections.
+**Share → Download XLSX** creates a spreadsheet with the active report's summary, labels, and numeric observations. The calculator CSV rounds to currency precision. A workbook retains numeric values for further analysis. Rounding each row separately can cause small differences when summing displayed amounts.
 
-Financial values are rounded for display and export. The calculation itself retains unrounded values, so adding separately rounded entries may differ by one currency minor unit from a displayed total.
+The other workspaces export their own report tables. Goals, timeline, and retirement use monthly rows. Risk exports sampled percentiles at annual closes and at the final partial year. Historical replay has a separate CSV of annual closing balances.
 
-## Save and share a calculation
+Choose **Share → Print / PDF** and use the browser's PDF destination. The calculator report includes the selected assumptions, chart, and complete ledger. In planning workspaces, clear **Include tables in PDF** before printing for a shorter report. Detailed monthly tables can span many pages.
 
-Valid plans, the active plan, the currency, and the reporting interval are saved automatically in the current browser. The theme is stored separately. These settings persist after a reload when browser storage is available.
+## Manage and share plans
 
-The **Share** menu provides:
+**My plans** opens the local library. A working plan saves automatically after valid edits. **Save a copy** stores a named snapshot. **New plan** opens a template in the working area. Save the previous version first if you need to keep it. Open an existing copy to edit it. Use its save icon to replace it with the current working plan after confirmation. Other actions duplicate, rename, export, or delete an entry.
 
-- **Copy link:** encodes the complete set of plans and display settings in a reproducible link.
-- **Copy summary:** copies a textual summary of all current plans.
-- **Download CSV:** exports the active plan and interval.
-- **Print:** prepares the current report for printing.
+Select two or three named plans for a side-by-side comparison. When their currencies match, **Compare in calculator** copies each selected calculator scenario into a new comparison. The first selection supplies the other workspace settings. The originals remain in the library.
 
-A share link contains readable plan assumptions. Anyone who receives it can reproduce them. The encoded settings reside in the URL fragment. After a successful import, the application removes the fragment from the address bar and offers **Undo**. The recipient's theme remains unchanged.
+**Export all** saves the named library as JSON. **Share → Back up plan (JSON)** saves the current working plan, including all workspaces. **Import JSON** adds valid entries without overwriting existing names. Duplicate names receive a suffix. The library holds up to 40 entries. Keep a backup before clearing site data or changing devices. Backups contain readable financial information.
 
-If automatic clipboard access is unavailable, the application provides a manual copy field. If browser storage is unavailable, the current session continues and a notice explains that settings will not survive reload.
+**Copy link** includes every calculator scenario and, outside Calculator, the active planning model. The link excludes other workspaces, saved names, theme, language, and historical files. Anyone with the link can read the encoded assumptions. After loading a link, Compound removes the fragment from the address bar and offers **Undo**. **Copy summary** copies the current results. A manual copy field appears if clipboard access is unavailable.
 
-## Currency, appearance, and reset
+If browser storage is unavailable, the application continues in memory. Use a link or download a backup before leaving the page.
 
-Choose EUR, USD, GBP, CHF, CAD, AUD, JPY, or INR from the header. Currency selection changes formatting without converting amounts. The interface uses English number formatting, with the appropriate currency precision.
+## Currency, language, and reset
 
-The theme control switches between light and dark appearances. The [mobile interface](images/compound-mobile.png) retains the same calculations and controls in a vertical layout.
+Choose EUR, USD, GBP, CHF, CAD, AUD, JPY, or INR from the header. Changing currency changes the displayed units without converting values. Use **ΕΛ** or **EN** to change language and the theme control to switch between light and dark appearances. The [mobile layout](images/compound-mobile.png) places results above the editor.
 
-**Reset** restores the default calculation and removes additional comparison plans. It also resets the display currency and reporting interval. The theme remains unchanged. Use the temporary **Undo** action to recover the previous settings.
+**Reset** in Calculator restores the calculator defaults and removes additional comparison scenarios. In the four other workspaces it resets only the current model. A temporary **Undo** restores the previous state. Named copies remain unchanged.
 
-For exact domains and scheduling rules, see the [mathematical model](mathematical-model.md).
+## Installation and offline use
+
+Open the [production application](https://compound-projection.vercel.app/) online. In a supported browser, use the install command or the system share menu's **Add to Home Screen** action. Allow the initial download to finish before disconnecting. Offline use requires a successful service worker installation and retained browser storage. The browser may evict cached files or local data. Historical replay requires the original file on the device.

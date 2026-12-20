@@ -1,14 +1,14 @@
 {
   "name": "compound-calculator",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "engines": {
     "node": "24.x || 26.x"
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
@@ -19,6 +19,7 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
+    "fflate": "0.8.4",
     "lucide-react": "1.91.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -33,6 +34,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "fast-check": "5.0.1",
     "globals": "17.15.0",
     "prettier": "3.10.2",
     "typescript": "6.0.3",
@@ -40,6 +42,6 @@
     "vite": "8.4.2",
     "vitest": "5.1.2"
   },
-  "description": "Investment growth calculator with independent cash-flow schedules, scenario comparison, and browser-based projections.",
+  "description": "Client-side investment and retirement planner with goal solvers, multi-phase cash flows, and reproducible risk analysis.",
   "author": "Michail Athanasios Peppas"
 }

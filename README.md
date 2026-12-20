@@ -1,97 +1,53 @@
 # Compound
 
-## Investment Growth Calculator
+**Investment and retirement planning by Michail Athanasios Peppas**
 
-**Michail Athanasios Peppas**
+[Open Compound](https://compound-projection.vercel.app/) · [User guide](docs/user-guide.md) · [Architecture](docs/architecture.md) · [Development and deployment](docs/development.md)
 
-[Live application](https://compound-projection.vercel.app/) · [User guide](docs/user-guide.md) · [Mathematical model](docs/mathematical-model.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md)
+Compound models how savings, spending, investment returns, and fees interact over time. It runs in English or Greek, keeps plans in the browser, and works offline after the application files have been cached. No account, application server, or external pricing feed is required.
 
-Compound is a web application for examining how initial capital, recurring cash flows, investment returns, fees, and inflation affect an investment over time. It combines an event-based calculation engine with interactive charts, scenario comparison, and financial reports. All calculations run in the browser.
+![Calculator showing projected growth, invested capital, earnings, and editable assumptions](docs/images/compound-desktop.png)
 
-The project addresses a practical modeling problem: deposits, withdrawals, and compounding often follow different schedules. Compound represents these schedules explicitly and derives every chart, balance, and report from the same financial projection.
+## Five ways to examine a plan
 
-![Compound showing a 25-year investment projection, its growth chart, and editable investment assumptions.](docs/images/compound-desktop.png)
+| Workspace | Question | Method |
+| --- | --- | --- |
+| Calculator | How much will I accumulate under a particular payment schedule? | [Event-based projection](docs/mathematical-model.md) with independent deposit and withdrawal dates |
+| Goal Planner | What must change to reach a target or sustain withdrawals? | [Bounded numerical search](docs/solvers.md#goal-planner) over initial capital, payments, return, or duration |
+| Investment Timeline | What happens when income or investment policy changes? | [Monthly phases](docs/timeline.md) with distinct growth and inflation assumptions, indexed payments, and dated transactions |
+| Retirement | When could savings fund future spending? | [Backward valuation and forward simulation](docs/solvers.md#retirement) with pension income and optional withdrawal taxation |
+| Risk Analysis | How sensitive are outcomes to the timing and size of returns? | [Seeded simulations](docs/risk.md), percentile paths, a sensitivity matrix, deterministic shocks, and local historical replay |
 
-## Capabilities
+## A reproducible example
 
-| Area               | Functionality                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Interest           | Nominal annual rates, effective annual returns, effective monthly returns, continuous compounding, and custom compounding frequencies.     |
-| Cash flows         | Independent deposit and withdrawal schedules, beginning or end timing, and annual percentage or fixed-amount adjustments.                  |
-| Planning           | Management fees, inflation-adjusted purchasing power, target balances, withdrawal shortfalls, and up to three editable plans.              |
-| Visualization      | Line and bar charts, monthly and yearly observations, keyboard and touch inspection, and comparisons across different investment horizons. |
-| Reporting          | Account reconciliation, complete CSV exports, and print reports with the selected plan's assumptions and period balances.                  |
-| Browser experience | Eight display currencies, light and dark themes, responsive layouts, locally saved settings, and shareable plan links.                     |
+The default calculation starts with €10,000 and adds €500 at each month-end for 25 years. At a nominal annual rate of 7% compounded monthly, net invested capital is €160,000.00 and net earnings are €302,290.03. The final balance is **€462,290.03**.
 
-## Engineering approach
+Open **Goal Planner** with the same assumptions and a €500,000 nominal target. The minimum recurring contribution at cent precision is **€546.56**. Apply the result to the calculator to inspect its monthly path. The mathematical notes derive the [original projection](docs/mathematical-model.md#worked-example) and explain the [solver’s resolution and feasibility checks](docs/solvers.md#search-method).
 
-The financial engine is written in TypeScript and has no dependency on React or browser APIs. It converts each interest convention into a common annual accumulation rate and processes cash flows on an integer timeline with 56,940 ticks per year. This representation aligns daily, weekly, biweekly, monthly, quarterly, semiannual, and annual schedules without comparing approximate floating-point timestamps.
+## Data and reports
 
-Monthly and yearly reports observe the investment trajectory without changing its accrual. Gross earnings and fees are attributed through integrated balance exposure, preserving the accounting identity between initial capital, deposits, withdrawals, earnings, fees, and the closing balance. Logarithmic rate conversion, compensated summation, and explicit numerical bounds support long horizons and difficult boundary cases.
+The calculator can compare three independent scenarios. The plan library saves named snapshots of all five workspaces and supports templates, duplication, comparison, and JSON backup. Share links carry calculator assumptions and the selected analysis. Anyone with a link can read its inputs. Historical files and saved names stay on the device.
 
-The React interface consumes these projection records through separate chart and reporting modules. Comparison respects each plan's own horizon. Changing the selected plan, reporting interval, or chart style changes the presentation while retaining the underlying calculation. Invalid edits pause the displayed projection until the input becomes valid.
-
-## Example
-
-The initial configuration uses €10,000 of capital, €500 deposited at each month-end, a 7% nominal annual rate with monthly compounding, and a 25-year horizon.
-
-| Result               |          Amount |
-| -------------------- | --------------: |
-| Initial capital      |      €10,000.00 |
-| Additional deposits  |     €150,000.00 |
-| Net invested capital |     €160,000.00 |
-| Net earnings         |     €302,290.03 |
-| Final balance        | **€462,290.03** |
-
-The [mathematical model](docs/mathematical-model.md#worked-example) derives this result from the closed-form annuity equation and explains the treatment of fees, cash-flow boundaries, and reporting observations.
-
-## Technology
-
-- **Application:** React and TypeScript.
-- **Interface:** Custom CSS, SVG charts, Lucide icons, and locally served DM Sans and Manrope fonts.
-- **Build:** Vite with a committed npm lockfile.
-- **Verification:** Vitest, Playwright, axe-core, ESLint, and TypeScript checks.
-- **Hosting:** Static deployment on Vercel.
+CSV and XLSX exports contain the selected report’s observations. Print layouts include assumptions, charts, and financial tables and can be saved as PDF. The [user guide](docs/user-guide.md) covers scope, currency conventions, and data recovery.
 
 ## Run locally
 
-Use Node.js 24 or 26 and npm. Clone the repository and start the development server:
+Use Node.js 24 or 26 and npm.
 
 ```bash
-git clone https://github.com/ntua-el21026/compound-calculator.git
-cd compound-calculator
 npm ci
 npm run dev
 ```
 
-Run the project checks and preview the production build:
+Run the quality gate and the browser suite with the corresponding Playwright browser binaries installed.
 
 ```bash
 npm run check
-npm run preview
+WEBKIT=1 npm run e2e
 ```
 
-The [development guide](docs/development.md) covers browser dependencies, test commands, configuration, and deployment. The source repository and live application are publicly accessible.
+The [development guide](docs/development.md) covers browser dependencies, production headers, offline checks, and deployment. The [architecture notes](docs/architecture.md) describe the TypeScript domain modules, React rendering, Web Workers, versioned storage, and static build.
 
-## Documentation
+## Interpretation
 
-| Document                                         | Contents                                                                                 |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| [User guide](docs/user-guide.md)                 | Investment inputs, comparison, chart inspection, reports, sharing, and saved settings.   |
-| [Mathematical model](docs/mathematical-model.md) | Equations, event ordering, cash-flow conventions, numerical methods, and input domains.  |
-| [Architecture](docs/architecture.md)             | Module boundaries, data flow, state management, visualization, and browser storage.      |
-| [Development](docs/development.md)               | Installation, project commands, automated checks, browser testing, and release workflow. |
-
-[Mobile interface](docs/images/compound-mobile.png) · [Scenario comparison in dark mode](docs/images/compound-comparison-dark.png)
-
-## Model scope and data
-
-Compound projects balances under constant return, fee, and inflation assumptions. Cash flows use a normalized fixed-year timeline. Taxation, stochastic market returns, and institution-specific interest-crediting schedules are outside the model.
-
-Plans and preferences are stored in the current browser. Share links contain the plan assumptions and allow a recipient to reproduce the calculation. Currency selection changes the display units without applying an exchange rate. The application requires no account, financial data API, or calculation backend.
-
-## Author
-
-**Michail Athanasios Peppas**
-
-[GitHub](https://github.com/ntua-el21026)
+All results depend on the entered assumptions. A constant return, a sampled path, and a replay of a historical period answer different questions. Modeled probabilities describe the chosen distribution and time horizon. The retirement model assumes a fixed spending rule, pension start date, and life horizon. Currency selection performs no foreign exchange conversion.

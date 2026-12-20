@@ -1,79 +1,58 @@
 # Architecture
 
-[Project overview](../README.md) · [Development and deployment](development.md)
+[Compound](../README.md) · [Development and deployment](development.md)
 
-Compound is a static web application with a financial calculation engine written in TypeScript. React manages the interface and browser state. Vite compiles the application into files served by Vercel. Calculation, comparison, storage, and export run in the browser.
+Compound is a static React application written in strict TypeScript. It separates financial calculations, validated state, and presentation. The browser performs every projection, simulation, import, and export.
 
-The architecture separates financial rules from the interface. A plan produces one projection containing the observations used by every result view. Charts and reports format those observations without recalculating investment growth.
+## Calculation boundaries
 
-## Source organization
+| Module | Responsibility |
+| --- | --- |
+| [Model](../src/finance/model.ts) and [validation](../src/finance/validate.ts) | Calculator input domains, schedules, observations, and numerical limits |
+| [Projection engine](../src/finance/index.ts) | Rate conversion, event ordering, accumulation, shortfalls, and financial reconciliation |
+| [Goals](../src/planning/goals.ts) | Feasibility predicates, searches on discrete amounts and rates, and the first qualifying month |
+| [Timeline](../src/planning/timeline.ts) | Phase-specific assumptions, one-time transactions, price levels, and monthly balances |
+| [Retirement](../src/planning/retirement.ts) | Required reserves, independence date, spending, tax, and unfunded consumption |
+| [Path evaluation](../src/planning/risk.ts) and [sampling](../src/planning/riskSimulation.ts) | Compiled schedules, stochastic paths, quantiles, distribution, stress cases, and sensitivity |
+| [Historical input](../src/planning/history.ts) | Parsing and replay of consecutive annual observations from a user-selected file |
 
-| Module                                                  | Responsibility                                                                          |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [`src/finance/model.ts`](../src/finance/model.ts)       | Plan, cash-flow, reporting, and projection types, together with the default plan        |
-| [`src/finance/validate.ts`](../src/finance/validate.ts) | Input structure, supported domains, and numerical limits                                |
-| [`src/finance/index.ts`](../src/finance/index.ts)       | Rate conversion, event scheduling, accrual, cash settlement, and projection records     |
-| [`src/state.ts`](../src/state.ts)                       | Validated calculation boundary, settings serialization, storage, and shared-link import |
-| [`src/App.tsx`](../src/App.tsx)                         | Active plan, comparison state, themes, notifications, and view composition              |
-| [`src/chart.ts`](../src/chart.ts)                       | Chart series, common comparison dates, axes, inspection, and bar sampling               |
-| [`src/breakdown.ts`](../src/breakdown.ts)               | Report columns, period labels, CSV serialization, and downloads                         |
-| [`src/format.ts`](../src/format.ts)                     | Currency, duration, percentage, and plan-name formatting                                |
-| [`src/components/`](../src/components)                  | Input controls, results, charts, comparison, and reports                                |
-| [`src/usePrinting.ts`](../src/usePrinting.ts)           | Browser print lifecycle                                                                 |
-| [`tests/`](../tests) and [`e2e/`](../e2e)               | Financial, integration, chart, report, and browser tests                                |
+These modules have no React dependency. The calculator uses a fixed-year integer clock so every supported payment boundary is exactly representable. It accrues between cash events and observes the balance at reporting dates. Monthly and yearly views share the same trajectory. The path evaluator reuses the clock, payment schedules, logarithmic fee convention, compensated summation, and withdrawal tolerance. The [model notes](mathematical-model.md) define these quantities.
 
-## Calculation boundary and state
+[Application state](../src/state.ts) validates calculator inputs before invoking the engine. Invalid fields and numerical range errors suppress stale results. In [App](../src/App.tsx), an edit replaces the affected scenario object. Memoized projections retain the results of unchanged scenarios. The active scenario supplies the Goal Planner and Risk Analysis baseline and the timeline’s starting capital. Retirement has independent inputs.
 
-The `project` function validates a plan before calling the engine. Invalid fields return structured errors. A numerical range error becomes a projection-level error that the interface can display. Unexpected exceptions remain exceptions.
+## Scheduling and rendering
 
-Application settings contain up to three plans, an active-plan index, a currency, and a monthly or yearly reporting mode. Each plan is projected separately and memoized by object identity. Editing one plan creates a new object for that plan, preserving the cached results of unchanged plans.
+The four planning views load on demand. The [goal worker](../src/planning/goals.worker.ts) evaluates candidate calculator plans. The [risk worker](../src/planning/risk.worker.ts) generates paths, sorts samples, and evaluates stresses and sensitivity. A changed request supersedes the old worker. Results apply only to matching inputs. The risk view reports progress and rejects invalid runs instead of excluding extreme samples.
 
-During an incomplete or invalid edit, the interface pauses projection results and identifies the affected fields. It does not save that draft or display a previous balance as the result of the invalid inputs. Valid settings resume calculation and persistence.
+[Chart preparation](../src/chart.ts) aligns scenarios on a common time axis. Each ends at its own horizon. Where a partial final year introduces a date, continuing scenarios use actual monthly observations. Negative earnings and net withdrawals require separate signed series. The [workspace components](../src/workspaces/) render SVG charts, direct values, keyboard inspection controls, and an interactive HTML sensitivity table. The chart and report read the same model output.
 
-Comparison starts by copying the active plan. Subsequent edits replace only the selected plan. Currency and reporting interval apply to the whole workspace, while rates, duration, cash flows, fees, inflation, and goals remain independent.
+[Locale selection](../src/locale.ts) controls the document language, descriptions, labels, and input conventions. [Formatting](../src/format.ts) uses locale-aware currency and percentage rules. Both themes use self-hosted fonts, CSS variables, and reduced-motion and transparency fallbacks.
 
-## Projection records and reconciliation
+## Persistence and migration
 
-The financial engine has no React or network dependency. It processes cash-flow events on an integer timeline and produces monthly and annual records, including the initial state and final partial year. Reporting observations do not change the accrual timeline.
+The [library](../src/library.ts) distinguishes the editable session from named snapshots. Version 2 sessions contain the active workspace, the original version 1 calculator payload, and four independently validated model configurations.
 
-Each record includes the balance and accounting quantities needed by the interface. The closing balance reconciles to initial capital, deposits, fulfilled withdrawals, gross earnings, and fees. The headline, comparison summary, chart, table, and export all consume these records.
+| Browser key | Stored content |
+| --- | --- |
+| `compound:v1` | Original calculator settings, up to three scenarios, active index, currency, and report interval |
+| `compound:draft:v2` | Active workspace and planning models |
+| `compound:library:v2` | Named version 2 snapshots |
+| `compound:theme:v1` and `compound:language` | Local display preferences |
 
-This boundary permits the calculation engine to be tested against analytical references without rendering the application. Integration tests then check that the presentation and export layers retain the engine's observations.
+A browser with only version 1 data starts in Calculator and receives default settings for the new models. The calculator payload retains its original shape. The application writes only valid drafts. A failed storage write is reported. Named copies change only through library operations. An intervening library change in another tab prevents a stale write.
 
-## Chart construction
+A version 1 share link still uses `#plan=` followed by base64url JSON. A version 2 link uses `#plan=2.` and includes the calculator plus one model. It preserves unrelated models on the receiving device. Name, language, theme, historical input, and the rest of the library are excluded. The browser removes the fragment on load and offers to restore the previous session. URL fragments stay out of HTTP requests but are readable by anyone who receives the link.
 
-The chart uses SVG, with separate data preparation and rendering. `chartData` builds series from projection records. A single plan shows portfolio value and net invested capital. Comparison shows each plan's balance using a distinct color and line pattern. Purchasing-power and goal overlays belong to the active plan.
+JSON import accepts a legacy calculator payload, a session, or a named collection. Validators reject unexpected keys, out-of-domain settings, invalid calculator projections, and excessive counts before merging any entries. Input files are limited to 1 MiB and the library to 40 entries. Imports resolve name collisions without overwriting existing copies. A structural check does not guarantee that every future goal or simulation is feasible.
 
-Compared plans can have different durations. Their reporting months form a common elapsed-time axis. If a plan ends between annual observations, that endpoint appears on the axis and continuing plans use their actual monthly close at the same date. A completed plan has no extrapolated values beyond its horizon.
+## Reporting
 
-Stacked areas are used only when the displayed components support a nonnegative composition. Losses, signed net contributions, and comparisons use separate series. The vertical scale includes zero and any negative observations.
+The [calculator breakdown](../src/breakdown.ts) paginates 12 rows on screen. Exports retain every selected observation. Conditional columns include purchasing power and unmet withdrawals. CSV uses a decimal point and the calculator’s currency precision. [Planning reports](../src/reports.ts) contain a summary and data table. Spreadsheet text is encoded separately from numeric data. The [XLSX writer](../src/workbook.ts) emits an Office Open XML package with inline strings and numeric cells, compressed locally with `fflate`.
 
-Dense bar charts reduce the number of visible marks according to the available width. Sampling retains the opening observation and every plan endpoint. The displayed sampling interval describes that choice, while pointer and keyboard inspection can still reach every reporting observation. Line data, tables, and exports remain complete.
+The [print lifecycle](../src/usePrinting.ts) updates React synchronously before browser capture. The calculator prints its chart and full accounting tables. [Planning reports](../src/components/PrintReport.tsx) plot selected numeric columns against elapsed months and can include a detailed appendix. Wide tables repeat the month column when split. Print CSS removes interactive controls and backdrop effects.
 
-## Reports and export
+## Static delivery and offline access
 
-The interactive breakdown shows 12 rows per page and places closing balance beside the period label. CSV and print reports retain the accounting order. Both include all observations in the selected reporting interval, independent of the visible page or whether the breakdown is expanded.
+Vite emits local assets, code chunks, and workers. A [build step](../scripts/offline.mjs) hashes their paths and contents with the service worker source. The [service worker](../scripts/worker.js) precaches the manifest as a unit, including modules the user has not opened. Navigation tries the network first and falls back to the cached shell on connection failure. Only listed same-origin assets use the static cache. No financial inputs enter the asset manifest.
 
-Requested withdrawals and shortfalls appear when a withdrawal cannot be fully funded. Inflation-adjusted balances appear when inflation is enabled. The initial row and final partial period are retained.
-
-CSV serialization uses fixed application labels and numeric values. It includes the currency code in column headers and applies the currency's fractional precision without thousands separators. Negative amounts remain numeric spreadsheet cells.
-
-Printing uses the browser's print facility. The `beforeprint` handler updates React synchronously so that all report rows are available when the browser captures the document. Rows are grouped into narrower tables suitable for portrait pages. Print styling removes interactive controls and backdrop effects.
-
-## Browser storage and sharing
-
-Settings use schema version `1` and the storage key `compound:v1`. The theme is stored separately under `compound:theme:v1`. Saved settings contain calculation assumptions, currency, active plan, and reporting mode.
-
-Import validates the complete settings structure and recalculates every plan before accepting it. It rejects unsupported fields, invalid indexes, unsupported currencies, excessive plan counts, and calculations outside the supported numerical range. Serialized input and shared-fragment lengths are bounded.
-
-A shared link contains base64url-encoded JSON in a `#plan=` fragment. The fragment is not part of the HTTP request. Anyone with the link can read its assumptions. Theme preferences are not included. On a valid import, the application removes the fragment from the address bar, loads the plans, and provides an Undo action for the previous settings.
-
-Invalid links leave local settings unchanged. If browser storage is unavailable, the current session continues and the interface offers sharing as a way to retain the plan. Compatibility tests preserve the original saved-settings and shared-link format.
-
-## Presentation and delivery
-
-The interface uses custom CSS, local DM Sans and Manrope font files, Lucide icons, and native form controls. Currency formatting uses `Intl.NumberFormat` with English conventions. Selecting another currency changes presentation without applying an exchange rate.
-
-Charts provide keyboard inspection and text readouts. Reports use table headers, and input errors are associated with their fields. Responsive layouts retain the calculator controls and allow wide accounting tables to scroll inside their container.
-
-Vite emits the application into `dist/`. There is no application server, database, authentication service, or external financial API. Fonts are served with the application. The Vercel Content Security Policy restricts resources to the configured origins and disallows outgoing application connections. The local production preview applies the same headers so browser tests exercise the deployed policy.
+The [deployment policy](../vercel.json) restricts scripts, workers, and connections to the application origin and disables framing. Local preview uses the same headers. New workers wait for earlier clients to close before clearing obsolete application caches. The optional market dataset is supplied through a file picker and is never fetched by the application.

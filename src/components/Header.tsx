@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  FolderOpen,
+  FileSpreadsheet,
+  FileJson,
   Upload,
   GitCompareArrows,
   Sun,
@@ -11,13 +14,21 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { currencies, money, planName, duration, percent, type Currency } from '../format'
-import { shareURL, type Settings } from '../state'
+import { makeLink, type Session, backup } from '../library'
+import { t } from '../locale'
+import { csvReport, calculatorReport, download } from '../reports'
+import type { Report } from '../workspaces/shared'
 import { downloadCsv } from '../breakdown'
 import type { Projection } from '../finance'
 import { Select } from './Controls'
 
 interface Props {
-  settings: Settings
+  data: Session
+  onLanguage: () => void
+  onLibrary: () => void
+  includeRows: boolean
+  setIncludeRows: (include: boolean) => void
+  report: Report | null
   projections: Projection[]
   dark: boolean
   onTheme: () => void
@@ -27,7 +38,12 @@ interface Props {
 }
 
 export function Header({
-  settings,
+  data,
+  onLanguage,
+  onLibrary,
+  includeRows,
+  setIncludeRows,
+  report,
   projections,
   dark,
   onTheme,
@@ -35,7 +51,10 @@ export function Header({
   notify,
   onCompare,
 }: Props) {
+  const settings = data.calculator
   const { currency, mode, active } = settings
+  const basic = data.tab === 'calculator'
+  const filename = 'compound-' + data.tab + '-' + currency
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState('')
   const root = useRef<HTMLDivElement>(null)
@@ -59,28 +78,40 @@ export function Header({
   }
   async function copy(isLink: boolean) {
     const value = isLink
-      ? shareURL(settings, location.href)
-      : projections
-          .map((p, i) =>
-            [
-              'Compound · ' + planName(i) + ' · ' + duration(p.final.month),
-              'Projected value ' + money(p.final.closing, currency),
-              'Net invested ' + money(p.final.invested, currency),
-              'Net earnings ' + money(p.final.earnings, currency),
-              'Annual return after fees ' + percent(p.netApy),
-              ...(p.final.real !== null
-                ? ['Purchasing power ' + money(p.final.real, currency)]
-                : []),
-              ...(p.final.totalShortfall
-                ? ['Withdrawal shortfall ' + money(p.final.totalShortfall, currency)]
-                : []),
-            ].join('\n'),
+      ? makeLink(data, location.href)
+      : report
+        ? ['Compound · ' + report.title, ...report.summary.map(([key, v]) => key + ' ' + v)].join(
+            '\n',
           )
-          .join('\n\n')
+        : projections
+            .map((p, i) =>
+              [
+                'Compound · ' + planName(i) + ' · ' + duration(p.final.month),
+                t('Projected value ', 'Προβλεπόμενη αξία ') + money(p.final.closing, currency),
+                t('Net invested ', 'Καθαρό κεφάλαιο ') + money(p.final.invested, currency),
+                t('Net earnings ', 'Καθαρά κέρδη ') + money(p.final.earnings, currency),
+                t('Annual return after fees ', 'Ετήσια απόδοση μετά τις χρεώσεις ') +
+                  percent(p.netApy),
+                ...(p.final.real !== null
+                  ? [t('Purchasing power ', 'Αγοραστική δύναμη ') + money(p.final.real, currency)]
+                  : []),
+                ...(p.final.totalShortfall
+                  ? [
+                      t('Withdrawal shortfall ', 'Έλλειμμα αναλήψεων ') +
+                        money(p.final.totalShortfall, currency),
+                    ]
+                  : []),
+              ].join('\n'),
+            )
+            .join('\n\n')
     try {
       await navigator.clipboard.writeText(value)
       close()
-      notify(isLink ? 'Link copied.' : 'Summary copied.')
+      notify(
+        isLink
+          ? t('Link copied.', 'Ο σύνδεσμος αντιγράφηκε.')
+          : t('Summary copied.', 'Η σύνοψη αντιγράφηκε.'),
+      )
     } catch {
       setManual(value)
     }
@@ -95,11 +126,37 @@ export function Header({
             <path fill="currentColor" d="m4 34 8.3-4.5L21 34l16-9v8l-16 9z" />
             <path fill="currentColor" opacity=".45" d="m15 28 16-9 6 3.2-16 9z" />
           </svg>
-          Compound
+          <span>Compound</span>
         </div>
         <div className="utilities">
-          <div className="currency" title="Changes display units only, without currency conversion">
-            <Select label="Currency" value={currency} onChange={(s) => onCurrency(s as Currency)}>
+          <button
+            className="open-library"
+            onClick={onLibrary}
+            aria-label={t('My plans', 'Τα πλάνα μου')}
+          >
+            <FolderOpen size={19} />
+            <span>{t('My plans', 'Τα πλάνα μου')}</span>
+          </button>
+          <button
+            className="switch-lang"
+            aria-label={t('ΕΛ · Ελληνικά', 'EN · English')}
+            lang={t('el', 'en')}
+            onClick={onLanguage}
+          >
+            {t('ΕΛ', 'EN')}
+          </button>
+          <div
+            className="currency"
+            title={t(
+              'Changes display units only, without currency conversion',
+              'Αλλαγή μονάδας χωρίς μετατροπή νομίσματος',
+            )}
+          >
+            <Select
+              label={t('Currency', 'Νόμισμα')}
+              value={currency}
+              onChange={(s) => onCurrency(s as Currency)}
+            >
               {currencies.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -110,20 +167,24 @@ export function Header({
           <button
             className="theme"
             onClick={onTheme}
-            aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={
+              dark
+                ? t('Switch to light mode', 'Ανοιχτόχρωμο θέμα')
+                : t('Switch to dark mode', 'Σκούρο θέμα')
+            }
           >
             {dark ? <Sun /> : <Moon />}
           </button>
-          {settings.plans.length === 1 && (
+          {basic && settings.plans.length === 1 && (
             <button
               className="compare"
-              aria-label="Compare"
-              title="Compare plans"
+              aria-label={t('Compare', 'Σύγκριση')}
+              title={t('Compare plans', 'Σύγκριση πλάνων')}
               onClick={onCompare}
               disabled={!projections.length}
             >
               <GitCompareArrows size={20} aria-hidden="true" />
-              <span>Compare</span>
+              <span>{t('Compare', 'Σύγκριση')}</span>
             </button>
           )}
           <div
@@ -136,7 +197,7 @@ export function Header({
             <button
               ref={share}
               className="primary"
-              aria-label="Share"
+              aria-label={t('Share', 'Κοινοποίηση')}
               aria-expanded={open}
               onClick={() => {
                 setOpen(!open)
@@ -145,28 +206,77 @@ export function Header({
               disabled={!projections.length}
             >
               <Upload size={19} aria-hidden="true" />
-              <span>Share</span>
+              <span>{t('Share', 'Κοινοποίηση')}</span>
               <ChevronDown size={16} />
             </button>
             {open && projections.length > 0 && (
               <div className="menu">
                 <button onClick={() => copy(true)}>
                   <Link size={17} />
-                  Copy link
+                  {t('Copy link', 'Αντιγραφή συνδέσμου')}
                 </button>
                 <button onClick={() => copy(false)}>
                   <Copy size={17} />
-                  Copy summary
+                  {t('Copy summary', 'Αντιγραφή σύνοψης')}
                 </button>
                 <button
                   onClick={() => {
-                    downloadCsv(projections[active][mode], currency, mode)
-                    notify('CSV download started.')
+                    if (report)
+                      download(
+                        filename + '.csv',
+                        '\ufeff' + csvReport(report),
+                        'text/csv;charset=utf-8',
+                      )
+                    else downloadCsv(projections[active][mode], currency, mode)
+                    notify(t('CSV download started.', 'Έναρξη λήψης CSV.'))
                     close()
                   }}
                 >
                   <Download size={17} />
-                  Download CSV
+                  {t('Download CSV', 'Λήψη CSV')}
+                </button>
+                <button
+                  onClick={async () => {
+                    close()
+                    try {
+                      const { workbook } = await import('../workbook')
+                      const bytes = workbook(
+                        report ?? calculatorReport(projections[active], currency, mode),
+                        currency,
+                      )
+                      download(
+                        filename + '.xlsx',
+                        new Uint8Array(bytes),
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                      )
+                      notify(
+                        t('Spreadsheet download started.', 'Έναρξη λήψης υπολογιστικού φύλλου.'),
+                      )
+                    } catch {
+                      notify(
+                        t(
+                          'Could not export spreadsheet.',
+                          'Αδυναμία εξαγωγής υπολογιστικού φύλλου.',
+                        ),
+                      )
+                    }
+                  }}
+                >
+                  <FileSpreadsheet size={17} />
+                  {t('Download XLSX', 'Λήψη XLSX')}
+                </button>
+                <button
+                  onClick={() => {
+                    download(
+                      filename + '.json',
+                      backup([{ name: t('My plan', 'Το πλάνο μου'), data }]),
+                      'application/json',
+                    )
+                    close()
+                  }}
+                >
+                  <FileJson size={17} />
+                  {t('Back up plan (JSON)', 'Αντίγραφο πλάνου (JSON)')}
                 </button>
                 <button
                   onClick={() => {
@@ -175,12 +285,27 @@ export function Header({
                   }}
                 >
                   <Printer size={17} />
-                  Print
+                  {t('Print', 'Εκτύπωση')} <span aria-hidden="true">/ PDF</span>
                 </button>
-                <p>Links include all plan assumptions. CSV uses the selected plan and interval.</p>
+                {report && (
+                  <label className="print-option">
+                    <input
+                      type="checkbox"
+                      checked={includeRows}
+                      onChange={(e) => setIncludeRows(e.target.checked)}
+                    />
+                    {t('Include tables in PDF', 'Πίνακες στο PDF')}
+                  </label>
+                )}
+                <p>
+                  {t(
+                    'Links include calculator assumptions and the current workspace. JSON includes all five workspaces.',
+                    'Οι σύνδεσμοι περιέχουν τις παραδοχές του υπολογιστή και της τρέχουσας ενότητας. Το JSON περιλαμβάνει και τις πέντε ενότητες.',
+                  )}
+                </p>
                 {manual && (
                   <label>
-                    Copy manually
+                    {t('Copy manually', 'Αντιγραφή με το χέρι')}
                     <textarea readOnly value={manual} onFocus={(e) => e.target.select()} />
                   </label>
                 )}

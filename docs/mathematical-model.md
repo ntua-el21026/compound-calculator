@@ -1,8 +1,8 @@
-# Mathematical Model
+# Calculator Mathematical Model
 
 [Project overview](../README.md)
 
-Compound represents an investment plan as recurring deposits and withdrawals separated by intervals of proportional growth. A normalized time axis supports independent payment frequencies and deterministic ordering at shared boundaries. Monthly and annual observations describe the same investment trajectory.
+The calculator represents an investment plan as recurring deposits and withdrawals separated by intervals of proportional growth. A normalized time axis supports independent payment frequencies and deterministic ordering at shared boundaries. Monthly and annual observations describe the same investment trajectory.
 
 The implementation is defined in [the projection engine](../src/finance/index.ts), with [domain types](../src/finance/model.ts) and [input validation](../src/finance/validate.ts) maintained separately. [Financial tests](../tests/finance.test.ts) compare results with analytical references and check accounting identities across payment schedules.
 
@@ -256,6 +256,8 @@ $$
 
 This example is checked directly against the event-based calculation in the financial test suite.
 
-## Model Scope
+## Relationship to the planning models
 
-Compound calculates deterministic trajectories from constant return, fee, and inflation assumptions. It models recurring cash flows on a normalized fixed-year timeline and reports nominal balances, purchasing power, and accounting contributions over time. The model does not include taxation, stochastic market returns, leap days, or institution-specific interest-crediting schedules.
+The calculator assumes constant returns, fees, and inflation on a normalized year. It excludes leap days, taxes, and institution-specific crediting schedules. Its independent event schedules and reconciliation rules also underpin the [goal searches](solvers.md#goal-planner).
+
+[Investment Timeline](timeline.md) varies assumptions by phase and settles one-time transactions. [Retirement](solvers.md#retirement) uses monthly indexed amounts, two effective returns, and an optional flat tax on withdrawals. [Risk Analysis](risk.md) applies stochastic growth or a historical sequence to the calculator's cash events. These models expose their own observation dates and feasibility conditions.

@@ -1,3 +1,4 @@
+import { t } from '../locale'
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { barLayout, chartData, inspectionLabel, nearestPeriod, timeTicks } from '../chart'
 import { money, duration, symbol, type Mode, type Currency } from '../format'
@@ -199,14 +200,14 @@ function ChartControls({
 }: Pick<Props, 'mode' | 'onMode'> & { asBars: boolean; setBars: (bars: boolean) => void }) {
   return (
     <div className="chart-toolbar">
-      <h2>Portfolio growth</h2>
+      <h2>{t('Portfolio growth', 'Εξέλιξη χαρτοφυλακίου')}</h2>
       <PeriodSwitch mode={mode} onMode={onMode} />
-      <div role="group" aria-label="Chart style" className="chart-shape">
+      <div role="group" aria-label={t('Chart style', 'Τύπος γραφήματος')} className="chart-shape">
         <button
           type="button"
-          aria-label="Area chart"
+          aria-label={t('Area chart', 'Γράφημα περιοχής')}
           aria-pressed={!asBars}
-          title="Area chart"
+          title={t('Area chart', 'Γράφημα περιοχής')}
           onClick={() => setBars(false)}
         >
           <svg
@@ -225,9 +226,9 @@ function ChartControls({
         </button>
         <button
           type="button"
-          aria-label="Bar chart"
+          aria-label={t('Bar chart', 'Ραβδόγραμμα')}
           aria-pressed={asBars}
-          title="Bar chart"
+          title={t('Bar chart', 'Ραβδόγραμμα')}
           onClick={() => setBars(true)}
         >
           <svg
@@ -255,7 +256,7 @@ function Legend({ data, chart }: { data: Data; chart: Geometry }) {
     <div className="legend">
       {lines.map((line, i) => {
         const bar = layout && i < balances
-        const label = bar && fill && i === 0 ? 'Net earnings' : line.label
+        const label = bar && fill && i === 0 ? t('Net earnings', 'Καθαρά κέρδη') : line.label
         return (
           <span key={line.label}>
             <svg width="22" height="12" aria-hidden="true">
@@ -287,8 +288,9 @@ function Legend({ data, chart }: { data: Data; chart: Geometry }) {
       })}
       {sampled ? (
         <span>
-          Bars every {chart.mode === 'monthly' ? sampled + ' months' : duration(sampled)} plus
-          endpoints
+          {t('Bars every', 'Στήλες ανά')}{' '}
+          {chart.mode === 'monthly' ? sampled + t(' months', ' μήνες') : duration(sampled)}{' '}
+          {t('plus endpoints', 'και στα άκρα')}
         </span>
       ) : null}
     </div>
@@ -329,7 +331,7 @@ export function GrowthChart({ projections, active, currency, mode, onMode, goal 
   const detail = projections.length === 1 ? projections[active][mode][pos] : null
   const text = inspectionLabel(month, mode)
   const pointText = hover.map((p) => p.label + ' ' + money(p.value, currency))
-  if (detail) pointText.push('Net earnings ' + money(detail.earnings, currency))
+  if (detail) pointText.push(t('Net earnings ', 'Καθαρά κέρδη ') + money(detail.earnings, currency))
 
   function seek(clientX: number) {
     const bounds = ref.current!.getBoundingClientRect()
@@ -339,18 +341,20 @@ export function GrowthChart({ projections, active, currency, mode, onMode, goal 
   }
 
   return (
-    <section className="growth" aria-label="Growth chart">
+    <section className="growth" aria-label={t('Growth chart', 'Γράφημα εξέλιξης')}>
       <ChartControls mode={mode} onMode={onMode} asBars={asBars} setBars={setBars} />
       <p id={help} className="chart-hidden">
-        Use the arrow keys to inspect each period. Home and End jump to the first and last values.
-        Escape clears the selection. The growth breakdown provides the full table.
+        {t(
+          'Use the arrow keys to inspect each period. Home and End jump to the first and last values. Escape clears the selection. The growth breakdown provides the full table.',
+          'Χρησιμοποιήστε τα βέλη για κάθε περίοδο και τα πλήκτρα Home και End για την πρώτη και την τελευταία. Το Escape ακυρώνει την επιλογή. Ο πλήρης πίνακας βρίσκεται στην ανάλυση.',
+        )}
       </p>
       <div className="chart" style={{ marginRight: gutter }}>
         <div
           className="plot"
           ref={ref}
           role="slider"
-          aria-label="Inspect portfolio by period"
+          aria-label={t('Inspect portfolio by period', 'Εξέταση χαρτοφυλακίου ανά περίοδο')}
           aria-describedby={help}
           tabIndex={0}
           aria-valuemin={0}
@@ -445,7 +449,7 @@ export function GrowthChart({ projections, active, currency, mode, onMode, goal 
               ))}
               {detail && (
                 <div>
-                  Net earnings <b>{money(detail.earnings, currency)}</b>
+                  {t('Net earnings', 'Καθαρά κέρδη')} <b>{money(detail.earnings, currency)}</b>
                 </div>
               )}
             </div>

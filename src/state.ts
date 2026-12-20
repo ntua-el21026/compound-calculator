@@ -89,19 +89,3 @@ export function save(key: string, s: string) {
     return false
   }
 }
-export function initialState() {
-  const local = decode(read(storageKey) ?? '') ?? defaults
-  const shared = sharedSettings(location.hash)
-  const isLink = location.hash.startsWith('#plan=')
-  if (isLink) history.replaceState(null, '', location.pathname + location.search)
-  return {
-    settings: shared ?? local,
-    theme: read(themeKey) === 'dark' ? 'dark' : 'light',
-    message: shared
-      ? 'Shared plan loaded.'
-      : isLink
-        ? 'This link is invalid. Your settings are unchanged.'
-        : '',
-    previous: shared ? local : null,
-  }
-}

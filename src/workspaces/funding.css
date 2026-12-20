@@ -1,0 +1,115 @@
+@media (max-width: 960px) {
+  .funding:has(.planner-controls:focus-within) .planner-main {
+    min-height: var(--reading-height, auto);
+  }
+}
+@media (max-width: 700px) {
+  .funding .p-kpis > div:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+}
+.funding-chart {
+  container-type: inline-size;
+}
+.funding-plot {
+  position: relative;
+  margin: 30px 72px 36px 5px;
+  height: clamp(180px, 30cqi, 270px);
+  touch-action: pan-y;
+  cursor: crosshair;
+  font-size: 0.8rem;
+  color: var(--muted);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.funding-plot > svg {
+  display: block;
+  overflow: visible;
+}
+.funding-plot > span {
+  position: absolute;
+  left: calc(100% + 10px);
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+.funding-plot > i {
+  position: absolute;
+  transform: translate(-50%, 50%);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.funding-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  gap: 8px;
+}
+.funding-axis span:nth-child(2):not(:last-child) {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.funding-axis span:last-child {
+  text-align: right;
+}
+.funding-readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.funding-readout strong {
+  align-self: center;
+  color: var(--ink);
+}
+.funding-readout i {
+  display: inline-block;
+  width: 16px;
+  border-top: solid 2px;
+  margin: 0 6px 4px 0;
+}
+.funding-readout > span:nth-child(3) i {
+  border-top-style: dashed;
+}
+.funding-readout > span:nth-child(4) i {
+  border-top-style: dotted;
+}
+.funding-readout b {
+  display: block;
+  color: var(--ink);
+  font-weight: 620;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+@container (max-width:580px) {
+  .funding-readout {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .funding-readout > span {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .funding-readout b {
+    text-align: right;
+    font-size: 0.88rem;
+  }
+  .funding-plot {
+    margin-right: 66px;
+    font-size: 0.75rem;
+  }
+  .funding-axis span:nth-child(2):not(:last-child) {
+    display: none;
+  }
+}
+.funding .p-kpis dd.age-note {
+  font: inherit;
+  font-size: 0.88rem;
+  color: var(--muted);
+  letter-spacing: inherit;
+}

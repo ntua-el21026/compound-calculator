@@ -1,3 +1,4 @@
+import { t, language, errorText } from '../locale'
 import { flushSync } from 'react-dom'
 import { useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
@@ -5,10 +6,14 @@ import type { Mode } from '../format'
 
 export function PeriodSwitch({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
   return (
-    <div className="period-switch" role="group" aria-label="Reporting interval">
+    <div
+      className="period-switch"
+      role="group"
+      aria-label={t('Reporting interval', 'Περίοδος αναφοράς')}
+    >
       {(['yearly', 'monthly'] as const).map((m) => (
         <button key={m} aria-pressed={mode === m} onClick={() => onMode(m)}>
-          {m === 'yearly' ? 'Yearly' : 'Monthly'}
+          {m === 'yearly' ? t('Yearly', 'Ετήσια') : t('Monthly', 'Μηνιαία')}
         </button>
       ))}
     </div>
@@ -57,7 +62,13 @@ export function Select({
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 const grouped = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/
 function parse(raw: string) {
-  const n = raw.trim().replace('−', '-')
+  let n = raw.trim().replace('−', '-')
+  if (language() === 'el') {
+    if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d*)?$/.test(n)) n = n.replaceAll('.', '')
+    if (n.includes(','))
+      return decimal.test(n.replace(',', '.')) ? Number(n.replace(',', '.')) : NaN
+    return decimal.test(n) ? Number(n) : NaN
+  }
   if (grouped.test(n)) return Number(n.replaceAll(',', ''))
   if (/^[+-]?\d+,\d{1,2}$/.test(n)) return Number(n.replace(',', '.'))
   if (!decimal.test(n)) return NaN
@@ -94,7 +105,8 @@ export function Numeric({
 }: NumericProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [whole, fraction] = plain(value).split('.')
-  const shown = whole.replace(/\B(?=(?:\d{3})+(?!\d))/g, ',') + (fraction ? '.' + fraction : '')
+  const shown =
+    whole.replace(/\B(?=(?:\d{3})+(?!\d))/g, t(',', '.')) + (fraction ? t('.', ',') + fraction : '')
   const editing = draft !== null && Object.is(parse(draft), value)
   const displayed = editing ? draft : shown
   const length = Math.max(1, (prefix?.length ?? 0) + (suffix?.length ?? 0) + displayed.length)
@@ -122,7 +134,7 @@ export function Numeric({
           aria-describedby={error ? id + '-error' : undefined}
           onFocus={(e) => {
             if (!error) {
-              flushSync(() => setDraft(plain(value)))
+              flushSync(() => setDraft(plain(value).replace('.', t('.', ','))))
               e.currentTarget.select()
             }
           }}
@@ -142,7 +154,7 @@ export function Numeric({
       </div>
       {error && (
         <span className="error" role="alert" id={id + '-error'}>
-          {error}
+          {errorText(error)}
         </span>
       )}
     </div>

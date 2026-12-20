@@ -1,3 +1,4 @@
+import { t } from './locale'
 import type { Projection } from './finance'
 import { duration, planName, type Mode } from './format'
 
@@ -28,7 +29,7 @@ export function chartData(
           .map((month) => projection.monthly[month])
       : projection[mode]
   const lines: Series[] = projections.map((projection, index) => ({
-    label: compared ? planName(index) : 'Portfolio value',
+    label: compared ? planName(index) : t('Portfolio value', 'Αξία χαρτοφυλακίου'),
     color: `var(--plan-${index})`,
     points: observations(projection).map((row) => ({ month: row.month, value: row.closing })),
     dash: [undefined, '9 4', '2 5'][index],
@@ -36,7 +37,7 @@ export function chartData(
   const rows = observations(projections[active])
   if (!compared)
     lines.push({
-      label: 'Net invested',
+      label: t('Net invested', 'Καθαρό κεφάλαιο'),
       color: 'var(--capital)',
       dash: '7 5',
       points: rows.map((row) => ({ month: row.month, value: row.invested })),
@@ -45,14 +46,18 @@ export function chartData(
   const prefix = compared ? planName(active) + ' ' : ''
   if (rows[0].real !== null)
     lines.push({
-      label: prefix + (compared ? 'purchasing power' : 'Purchasing power'),
+      label:
+        prefix +
+        (compared
+          ? t('purchasing power', 'αγοραστική δύναμη')
+          : t('Purchasing power', 'Αγοραστική δύναμη')),
       color: 'var(--positive)',
       dash: '10 4 2 4',
       points: rows.map((row) => ({ month: row.month, value: row.real! })),
     })
   if (goal !== null)
     lines.push({
-      label: prefix + (compared ? 'goal' : 'Goal'),
+      label: prefix + (compared ? t('goal', 'στόχος') : t('Goal', 'Στόχος')),
       color: 'var(--ink)',
       dash: '2 5',
       points: rows.map((row) => ({ month: row.month, value: goal })),
@@ -92,22 +97,26 @@ export function xLabels(max: number, narrow: boolean, mode: Mode = 'yearly') {
 }
 
 export function timeLabel(month: number) {
-  if (!month) return 'Start'
+  if (!month) return t('Start', 'Αρχή')
   const years = Math.floor(month / 12)
-  return [years ? years + 'y' : '', month % 12 ? (month % 12) + 'm' : ''].filter(Boolean).join(' ')
+  return [years ? years + t('y', 'έ') : '', month % 12 ? (month % 12) + t('m', 'μ') : '']
+    .filter(Boolean)
+    .join(' ')
 }
 
 export function inspectionLabel(month: number, mode: Mode) {
-  if (mode === 'yearly') return month ? duration(month) : 'Start'
-  if (month === 0) return 'Month 0 (Start)'
-  return month < 12 ? `Month ${month}` : `Month ${month} (${duration(month)})`
+  if (mode === 'yearly') return month ? duration(month) : t('Start', 'Αρχή')
+  if (month === 0) return t('Month 0 (Start)', 'Μήνας 0 (Αρχή)')
+  return month < 12
+    ? `${t('Month', 'Μήνας')} ${month}`
+    : `${t('Month', 'Μήνας')} ${month} (${duration(month)})`
 }
 
 // Reserve the two inward-facing endpoint labels before fitting centered ticks.
 // Only thin axis text. Both chart styles keep every observation inspectable.
 export function timeTicks(end: number, mode: Mode, span: number) {
   const monthly = mode === 'monthly'
-  const label = (month: number) => (monthly ? `${month} mo` : timeLabel(month))
+  const label = (month: number) => (monthly ? `${month} ${t('mo', 'μ.')}` : timeLabel(month))
   const candidates = xLabels(end, span < (monthly ? 430 : 290), mode)
   const charWidth = span < 430 ? 8 : 10
   const gap = 9

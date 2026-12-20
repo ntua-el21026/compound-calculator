@@ -1,3 +1,4 @@
+import { t } from '../locale'
 import { useState } from 'react'
 import { usePrinting } from '../usePrinting'
 import { MoveHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react'
@@ -28,10 +29,12 @@ function ReportTable({
   columns: ReturnType<typeof columnsFor>
 }) {
   return (
-    <table aria-label={`${mode === 'monthly' ? 'Monthly' : 'Yearly'} growth in ${currency}`}>
+    <table
+      aria-label={`${mode === 'monthly' ? t('Monthly', 'Μηνιαία') : t('Yearly', 'Ετήσια')} ${t('growth in', 'εξέλιξη σε')} ${currency}`}
+    >
       <thead>
         <tr>
-          <th scope="col">Period</th>
+          <th scope="col">{t('Period', 'Περίοδος')}</th>
           {columns.map(({ key, label }) => (
             <th scope="col" key={key}>
               {label}
@@ -72,7 +75,10 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
       <div
         className="breakdown-scroll"
         role="region"
-        aria-label="Growth breakdown, scroll horizontally for more columns"
+        aria-label={t(
+          'Growth breakdown, scroll horizontally for more columns',
+          'Ανάλυση εξέλιξης με οριζόντια κύλιση για περισσότερες στήλες',
+        )}
         tabIndex={0}
       >
         <ReportTable
@@ -85,21 +91,22 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
       {pages > 1 && (
         <div className="breakdown-pages">
           <span role="status">
-            {start + 1}–{Math.min(start + pageSize, rows.length)} of {rows.length} rows
+            {start + 1}–{Math.min(start + pageSize, rows.length)} {t('of', 'από')} {rows.length}{' '}
+            {t('rows', 'γραμμές')}
           </span>
           <div>
             <button
               type="button"
-              aria-label="Previous page"
+              aria-label={t('Previous page', 'Προηγούμενη σελίδα')}
               disabled={page === 1}
               onClick={() => setPage(page - 1)}
             >
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <label>
-              Page
+              {t('Page', 'Σελίδα')}
               <select
-                aria-label="Go to page"
+                aria-label={t('Go to page', 'Μετάβαση στη σελίδα')}
                 value={page}
                 onChange={(event) => setPage(Number(event.target.value))}
               >
@@ -107,11 +114,11 @@ function PagedReport({ rows, currency, mode }: Pick<Props, 'currency' | 'mode'> 
                   <option key={i}>{i + 1}</option>
                 ))}
               </select>
-              of {pages}
+              {t('of', 'από')} {pages}
             </label>
             <button
               type="button"
-              aria-label="Next page"
+              aria-label={t('Next page', 'Επόμενη σελίδα')}
               disabled={page === pages}
               onClick={() => setPage(page + 1)}
             >
@@ -135,12 +142,13 @@ export function Breakdown({ projection, currency, mode, onMode, onExport }: Prop
         <details onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary>
             <ChevronDown size={20} aria-hidden="true" />
-            Breakdown
+            {t('Breakdown', 'Ανάλυση')}
           </summary>
           <div className="breakdown-tools">
             <PeriodSwitch mode={mode} onMode={onMode} />
             <span className="scroll-cue">
-              <MoveHorizontal size={16} aria-hidden="true" /> Scroll for more columns
+              <MoveHorizontal size={16} aria-hidden="true" />{' '}
+              {t('Scroll for more columns', 'Κύλιση για περισσότερες στήλες')}
             </span>
           </div>
           {open && (
@@ -155,20 +163,25 @@ export function Breakdown({ projection, currency, mode, onMode, onExport }: Prop
         <button
           type="button"
           className="breakdown-export"
-          title={`Export all ${mode} rows in ${currency}`}
+          title={t(
+            `Export all ${mode} rows in ${currency}`,
+            `Εξαγωγή όλων των γραμμών σε ${currency}`,
+          )}
           onClick={() => {
             downloadCsv(rows, currency, mode)
             onExport()
           }}
         >
           <Download size={18} aria-hidden="true" />
-          Export CSV
+          {t('Export CSV', 'Εξαγωγή CSV')}
         </button>
       </div>
       {printing && (
         <div className="breakdown-print">
           <h2>
-            {mode === 'monthly' ? 'Monthly' : 'Yearly'} growth breakdown ({currency})
+            {mode === 'monthly' ? t('Monthly', 'Μηνιαία') : t('Yearly', 'Ετήσια')}{' '}
+            {t('growth breakdown (', 'ανάλυση εξέλιξης (')}
+            {currency})
           </h2>
           {Array.from({ length: Math.ceil(rows.length / printGroupSize) }, (_, index) => {
             const start = index * printGroupSize

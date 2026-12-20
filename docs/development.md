@@ -51,7 +51,9 @@ TypeScript uses strict checking, unused-variable checks, and switch fallthrough 
 
 ### Financial and integration tests
 
-Vitest discovers `tests/**/*.test.ts`. The suites cover the financial engine, chart data, breakdown generation, CSV formatting, settings validation, and shared-link serialization.
+Vitest discovers `tests/**/*.test.ts`. The suites cover the financial engine, chart data, breakdown generation, spreadsheet serialization, settings validation, and shared links. The property tests use fast-check to generate schedules and model inputs. A failure reports the seed and shrinking path needed for reproduction.
+
+The [goal and retirement tests](solvers.md#verification) compare searches and backward reserves with independent annuity calculations. [Timeline tests](../tests/timeline.test.ts) exercise phase boundaries, cash-flow ordering, and price-level continuity. [Risk tests](../tests/risk.test.ts) cover the zero-volatility limit, seeded results, analytic lognormal quantiles, and differences between early and late shocks. Historical tests use synthetic annual observations so the suite runs without network access or redistribution of third-party data.
 
 Financial references include closed-form compound growth and annuity calculations. Other checks address event ordering, mixed schedules, partial periods, withdrawal funding, fee attribution, inflation, and reconciliation. Presentation tests verify that chart points and exported balances correspond to the same projection records.
 
@@ -93,7 +95,7 @@ Without `BASE_URL`, Playwright starts a production preview at `http://127.0.0.1:
 BASE_URL=http://127.0.0.1:4173 WEBKIT=1 npm run e2e
 ```
 
-The suite exercises editing, validation, comparison, storage, sharing, chart inspection, export, and printing. Responsive cases use widths of 320, 390, 768, 1024, 1440, and 1920 pixels. Automated accessibility scans cover the default light view and an expanded dark view. Browser tests also check page errors, console errors, failed requests, and asset loading.
+The suite exercises editing, validation, comparison, storage, sharing, chart inspection, export, and printing. Responsive cases use widths of 320, 390, 768, 1024, 1440, and 1920 pixels. Automated axe scans cover light and dark views, the planning workspaces, and the localized plan library. These scans supplement keyboard and layout checks. Browser tests also check page errors, console errors, failed requests, and asset loading.
 
 Compatibility fixtures retain the original local-settings and share-link formats independently of the current serializer. Chromium tests the clipboard API directly. WebKit uses an in-memory clipboard substitute.
 
@@ -101,9 +103,17 @@ Compatibility fixtures retain the original local-settings and share-link formats
 
 [`vercel.json`](../vercel.json) selects Vite, installs dependencies with `npm ci`, runs `npm run check`, and serves `dist/`. No serverless function or runtime environment variable is required.
 
-The configuration supplies a Content Security Policy, disables framing and outgoing application connections, and sets content-type, referrer, and browser-permission headers. Font subsets and other assets are emitted as files. [`vite.config.ts`](../vite.config.ts) applies the same headers to the local production preview.
+The configuration supplies a Content Security Policy, disables framing, restricts connections and workers to the same origin, and sets content-type, referrer, and browser-permission headers. Font subsets and other assets are emitted as files. [`vite.config.ts`](../vite.config.ts) applies the same headers to the local production preview.
 
 The development server has different requirements for hot reload. Use the production preview and browser suite when checking behavior under the deployment policy.
+
+### Offline and document verification
+
+The production build generates a precache manifest and service worker. The development server omits registration. [Platform tests](../e2e/platform.spec.ts) wait for an active controller, disconnect the browser, reload, open previously unvisited workspaces, run both workers, and change language. Use an isolated browser context so cached code cannot mask a missing asset.
+
+For a release, open downloaded XLSX files with an independent spreadsheet reader and compare the final numeric row with an analytical reference. Inspect a print-to-PDF sample for each workspace. Check the first and last observations, split tables, page breaks, and the summary-only option. Test the actual market source separately from the synthetic fixtures if the file format changes.
+
+For simulation timing, record the browser, horizon, cash-flow frequency, path count, and seed. Measure the worker separately from application startup and editing delay. Check that controls remain responsive and that replacing an in-progress request cannot publish its stale result.
 
 ## Production workflow
 
