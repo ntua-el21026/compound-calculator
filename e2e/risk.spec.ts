@@ -205,3 +205,33 @@ test('links each source, varies axes and restores source-specific heatmap choice
   await select('Projection source').selectOption('calculator')
   await expect(median).toHaveText('€462,290.03')
 })
+
+test('leaving Calculator discards only an invalid hidden return override', async ({ page }) => {
+  const source = page.getByRole('combobox', { name: 'Projection source' })
+  const rate = field(page, 'Expected annual return')
+  const median = page.getByTestId('risk-median')
+  await field(page, 'Annual log volatility').fill('0')
+  for (const [invalid, next, value, id] of [
+    ['', 'timeline', '€142,280.57', 'timeline-balance'],
+    ['101', 'retirement', '€1,004,432.54', 'retirement-balance'],
+  ]) {
+    await rate.fill(invalid)
+    await expect(rate).toHaveAttribute('aria-invalid', 'true')
+    await expect(median).toHaveCount(0)
+    await source.selectOption(next)
+    await expect(rate).toHaveCount(0)
+    await expect(median).toHaveText(value)
+    await expect(button(page, 'Share')).toBeEnabled()
+    await button(page, 'Edit source').click()
+    await expect(page.getByTestId(id)).toBeVisible()
+    await button(page, 'Risk Analysis').click()
+    await source.selectOption('calculator')
+    await expect(median).toHaveText('€462,290.03')
+  }
+  await rate.fill('0')
+  await source.selectOption('timeline')
+  await expect(median).toHaveText('€142,280.57')
+  await source.selectOption('calculator')
+  await expect(rate).toHaveValue('0')
+  await expect(median).toHaveText('€160,000.00')
+})

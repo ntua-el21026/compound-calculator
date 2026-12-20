@@ -114,6 +114,14 @@ export const riskRange = {
   seed: (v: number) => Number.isInteger(v) && v >= 1 && v <= 2_147_483_646,
 }
 
+export function changeRiskSource(settings: RiskSettings, source: RiskSource): RiskSettings {
+  // Discard an unfinished edit before hiding its field. Keep valid overrides for a return to Calculator.
+  const rate = settings.expectedReturn
+  if (source !== 'calculator' && rate !== null && !riskRange.expectedReturn(rate))
+    return { ...settings, source, expectedReturn: null }
+  return { ...settings, source }
+}
+
 export function validRisk(value: unknown): value is RiskSettings {
   if (
     !value ||

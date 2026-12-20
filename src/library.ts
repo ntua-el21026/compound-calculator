@@ -3,6 +3,7 @@ import {
   decode,
   defaults,
   read,
+  save,
   shareURL,
   sharedSettings,
   storageKey,
@@ -223,31 +224,65 @@ export function loadLink(hash: string, local: Session): Session | null {
     return null
   }
 }
-export function initialState() {
-  const calculator = decode(read(storageKey) ?? '') ?? defaults
-  let local: Session = { ...empty, calculator }
+function draftVersion() {
+  return { calculator: read(storageKey), planning: read(draftKey) }
+}
+
+// Keep the original two storage keys for compatibility. Serialize the version
+// check and both writes across cooperating tabs when Web Locks are available.
+export async function withDraftLock<T>(task: () => T): Promise<T> {
+  return navigator.locks ? navigator.locks.request(draftKey, task) : task()
+}
+
+export function readDraft(fallback: Session = empty) {
+  const version = draftVersion()
+  const calculator =
+    version.calculator === null ? defaults : (decode(version.calculator) ?? fallback.calculator)
+  const raw = version.planning
+  let data: Session = { ...(raw === null ? empty : fallback), calculator }
   try {
-    const raw = read(draftKey)
     if (raw && raw.length < 32000) {
       const d = JSON.parse(raw)
       if (d?.version === 2 && isTab(d.tab) && validModels(d.models))
-        local = { ...local, models: d.models, tab: d.tab }
+        data = { ...data, models: d.models, tab: d.tab }
     }
   } catch {
     /* An unreadable draft does not invalidate saved snapshots. */
   }
+  return { data, version }
+}
+
+export function writeDraft(
+  { calculator, tab, models }: Session,
+  expected: ReturnType<typeof draftVersion>,
+) {
+  const current = draftVersion()
+  const next = {
+    calculator: JSON.stringify(calculator),
+    planning: JSON.stringify({ version: 2, tab, models }),
+  }
+  if (current.calculator === next.calculator && current.planning === next.planning) return next
+  if (current.calculator !== expected.calculator || current.planning !== expected.planning)
+    return 'conflict'
+  if (!save(storageKey, next.calculator) || !save(draftKey, next.planning)) return 'unavailable'
+  return next
+}
+
+export function initialState() {
+  const local = readDraft()
   const link = location.hash.startsWith('#plan=')
   const shared = link ? loadLink(location.hash, empty) : null
   if (link) history.replaceState(null, '', location.pathname + location.search)
   return {
-    data: shared ?? local,
+    data: shared ?? local.data,
+    version: local.version,
     theme: read(themeKey) === 'dark' ? 'dark' : 'light',
     message: shared
       ? t('Shared plan loaded.')
       : link
         ? t('This link is invalid. Your settings are unchanged.')
         : '',
-    previous: shared ? local : null,
+    previous: shared ? local.data : null,
   }
 }
 export function templates() {

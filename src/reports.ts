@@ -42,8 +42,7 @@ export function precise(value: number) {
   })
 }
 
-function flowAssumption(flow: Flow | null) {
-  if (!flow) return t('None')
+function flowAssumption(flow: Flow) {
   return [
     precise(flow.amount) + ' × ' + precise(flow.frequency) + t('/year'),
     flow.timing === 'begin' ? t('period start') : t('period end'),
@@ -71,12 +70,17 @@ function calculatorInputs(plan: Plan, index: number, includeGoal: boolean): Pair
           ] as Pair,
         ]
       : []),
-    [t('Deposits'), flowAssumption(plan.deposit)],
-    [t('Withdrawals'), flowAssumption(plan.withdrawal)],
+    [t('Deposits'), plan.deposit ? flowAssumption(plan.deposit) : t('No deposits')],
+    [t('Withdrawals'), plan.withdrawal ? flowAssumption(plan.withdrawal) : t('No withdrawals')],
     [t('Annual fee'), percentLabel(precise(plan.fee))],
-    [t('Inflation'), plan.inflation === null ? t('None') : percentLabel(precise(plan.inflation))],
+    [
+      t('Inflation'),
+      plan.inflation === null
+        ? t('No inflation adjustment')
+        : percentLabel(precise(plan.inflation)),
+    ],
     // Goal Planner and Risk Analysis report their own resolved target.
-    ...(includeGoal ? [[t('Target balance'), plan.goal ?? t('None')] as Pair] : []),
+    ...(includeGoal ? [[t('Target balance'), plan.goal ?? t('No target set')] as Pair] : []),
   ]
 }
 

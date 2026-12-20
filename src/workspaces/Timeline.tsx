@@ -35,7 +35,10 @@ function reportFor(data: TimelineResult, currency: Currency, lang: Language): Re
       [t('Net earnings'), cash(totals.net)],
       [t('Total fees'), cash(totals.fees)],
       [t('Withdrawal shortfall'), thresholdMoney(totals.shortfall, currency)],
-      [t('First depletion'), depletionMonth === null ? t('None') : duration(depletionMonth, lang)],
+      [
+        t('First depletion'),
+        depletionMonth === null ? t('Not depleted') : duration(depletionMonth, lang),
+      ],
     ],
     columns: [
       t('Month'),

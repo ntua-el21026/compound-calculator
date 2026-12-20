@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Architecture](architecture.md)
 
-Compound 3.1.0 uses React, TypeScript, Vite, Vitest, and Playwright. The repository contains the application source, dependency lockfile, tests, and Vercel configuration. Financial calculations and application state remain in the browser after deployment.
+Compound 3.1.1 uses React, TypeScript, Vite, Vitest, and Playwright. The repository contains the application source, dependency lockfile, tests, and Vercel configuration. Financial calculations and application state remain in the browser after deployment.
 
 ## Prerequisites
 
@@ -141,9 +141,9 @@ Review these cases on the deployed build.
 
 - **Projection.** Start with €10,000, deposit €500 at each month-end for 25 years, and use 7% nominal annual interest compounded monthly. The chart, CSV closing balance, and headline should agree at €462,290.03. A €500,000 nominal goal requires €546.56 per month.
 - **Funding.** Set current and retirement ages to 65, life expectancy to 90, expenses to €2,500, pension to €1,000, retirement return to 4%, inflation to 2%, and tax to zero. At €356,207.14 the last payment falls short. At €356,207.15 spending is funded and financial independence starts immediately. Check the same boundary at the supported increments for JPY and KWD.
-- **Risk.** At zero volatility, compare the closing path with each source under matching assumptions. Change a heatmap axis and verify that the sampled outcome stays fixed. Replace a running simulation and check that its earlier result cannot appear in the report.
-- **Sharing.** Load a legacy link and a current risk link over an existing draft. Inspect the preview, save a named copy, and return to the original draft. Compare saved copies with different currencies and confirm that monetary differences are omitted.
-- **Localization.** Exercise all 12 language choices and verify persistence after reload. Inspect right-to-left layout, decimal separators, Indian grouping, localized digits, and keyboard navigation. A language change should preserve numerical inputs.
+- **Risk.** At zero volatility, compare the closing path with each source under matching assumptions. Enter an invalid Calculator return, then switch to Timeline and Retirement. Verify that simulations and navigation work with each source. Change a heatmap axis and verify that the sampled outcome stays fixed. Replace a running simulation and check that its earlier result cannot appear in the report.
+- **Sharing.** Load a legacy link and a current risk link over an existing draft. Save a named copy and edit the draft in another tab. Verify that returning and undoing a replacement both restore the latest draft. Check that a stale tab cannot overwrite it. Compare saved copies with different currencies and confirm that monetary differences are omitted.
+- **Localization.** Exercise all 12 language choices and verify persistence after reload. Inspect right-to-left layout, decimal separators, Indian grouping, localized digits, and keyboard navigation. A language change should preserve numerical inputs. Check that the interface and reports distinguish missing cash flows from a portfolio that never runs out.
 
 Record release checks against the tested commit. When reporting simulation performance, include the browser, source, horizon, cash-flow frequency, path count, and seed. Measure the worker separately from application startup and editing delay. For recovery, revert the affected change in Git, run the same checks, and publish the verified revert through the existing project.
 

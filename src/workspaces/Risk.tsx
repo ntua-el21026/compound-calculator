@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react'
 import { ChevronDown, Shuffle } from 'lucide-react'
 import { duration, money, percent, percentLabel, minorScale, symbol } from '../format'
 import {
+  changeRiskSource,
   riskRange,
   sampleSizes,
   simulationInputs,
@@ -334,7 +335,7 @@ export function Risk({
             {t('Projection source')}
             <select
               value={source}
-              onChange={(e) => update({ source: e.target.value as RiskSource })}
+              onChange={(e) => onChange(changeRiskSource(settings, e.target.value as RiskSource))}
             >
               {(['calculator', 'timeline', 'retirement'] as const).map((item) => (
                 <option key={item} value={item}>

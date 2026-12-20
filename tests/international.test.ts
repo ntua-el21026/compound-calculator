@@ -47,6 +47,22 @@ describe('locale resources and financial input', () => {
         )
         expect(report.columns[0]).toBe(catalog.Period)
         expect(report.assumptions?.[0][1]).toBe(catalog.Annual)
+        const noFlows = { ...defaultPlan, deposit: null }
+        const { assumptions } = prepareReport(
+          calculatorReport(calculate(noFlows), 'EUR', 'monthly'),
+          { ...empty, calculator: { ...empty.calculator, plans: [noFlows] } },
+          'summary',
+        )
+        expect(assumptions).toEqual(
+          expect.arrayContaining([
+            [catalog.Deposits, catalog['No deposits']],
+            [catalog.Withdrawals, catalog['No withdrawals']],
+            [catalog.Inflation, catalog['No inflation adjustment']],
+            [catalog['Target balance'], catalog['No target set']],
+          ]),
+        )
+        expect(catalog['Not depleted']).not.toBe(catalog['No cash flows'])
+        expect(catalog['No spending gap']).not.toBe(catalog['Not depleted'])
         expect(report.rows).toHaveLength(26)
         expect(report.monthlyRows).toHaveLength(301)
         expect(duration(1)).toBe(

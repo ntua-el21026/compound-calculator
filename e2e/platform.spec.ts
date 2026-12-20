@@ -8,7 +8,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 async function save(page: Page, name: string) {
   await field(page, 'Plan name').fill(name)
-  await button(page, 'Save a copy').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save a copy', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Compare ' + name, exact: true })).toBeVisible()
 }
 const testWidths = [320, 390, 768, 1024, 1440, 1920]
@@ -96,6 +96,86 @@ test('restores a shared workspace without disclosing other models, preferences o
   await button(page, 'Retirement').click()
   await expect(field(page, 'Monthly savings')).toHaveValue('1,001')
 })
+async function openSharedTab(page: Page) {
+  await page.goto('/')
+  await page.waitForFunction(() => localStorage.getItem('compound:v1') !== null)
+  const calculator = await page.evaluate(() => JSON.parse(localStorage.getItem('compound:v1')!))
+  calculator.plans[0].initial = 8888
+  const preview = await page.context().newPage()
+  await preview.goto('/#plan=' + Buffer.from(JSON.stringify(calculator)).toString('base64url'))
+  await expect(preview.locator('#initial')).toHaveValue('8,888')
+  return preview
+}
+
+const readInitial = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('compound:v1')!).plans[0].initial)
+
+test('returning from a shared tab reads both current draft records and blocks subsequent stale writes', async ({
+  page,
+}) => {
+  const preview = await openSharedTab(page)
+  await page.locator('#initial').fill('24680')
+  await button(page, 'Retirement').click()
+  await field(page, 'Monthly savings').fill('1234')
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem('compound:draft:v2')!).models.retirement.saving === 1234,
+  )
+  await button(preview, 'Return to draft').click()
+  await expect(field(preview, 'Monthly savings')).toHaveValue('1,234')
+  await button(preview, 'Calculator').click()
+  await expect(preview.locator('#initial')).toHaveValue('24,680')
+  await preview.locator('#initial').fill('35791')
+  await expect.poll(() => readInitial(preview)).toBe(35791)
+  await field(page, 'Monthly savings').fill('999')
+  await expect(
+    page.getByText('Draft changed in another tab. Reload to use the latest version.'),
+  ).toBeVisible()
+  await page.reload()
+  await expect(page.locator('#initial')).toHaveValue('35,791')
+  await button(page, 'Retirement').click()
+  await expect(field(page, 'Monthly savings')).toHaveValue('1,234')
+})
+
+test('explicit replacement in a shared tab can undo to the latest draft without changing named copies', async ({
+  page,
+}) => {
+  const preview = await openSharedTab(page)
+  await button(preview, 'Save a copy').click()
+  await save(preview, 'Shared snapshot')
+  await button(preview, 'Close').click()
+  await page.locator('#initial').fill('43210')
+  await expect.poll(() => readInitial(page)).toBe(43210)
+  await button(preview, 'Replace current plan').click()
+  await expect.poll(() => readInitial(page)).toBe(8888)
+  await button(preview, 'Undo').click()
+  await expect.poll(() => readInitial(page)).toBe(43210)
+  await button(preview, 'My plans').click()
+  await button(preview, 'Open').click()
+  await expect(preview.locator('#initial')).toHaveValue('8,888')
+})
+
+test('returning from a shared tab validates each record and does not rewrite malformed storage', async ({
+  page,
+}) => {
+  const preview = await openSharedTab(page)
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('compound:draft:v2')!)
+    draft.tab = 'retirement'
+    draft.models.retirement.age = 120
+    localStorage.setItem('compound:draft:v2', JSON.stringify(draft))
+    const settings = JSON.parse(localStorage.getItem('compound:v1')!)
+    settings.plans[0].initial = 7800
+    localStorage.setItem('compound:v1', JSON.stringify(settings))
+  })
+  await button(preview, 'Return to draft').click()
+  await expect(preview.locator('#initial')).toHaveValue('7,800')
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('compound:draft:v2')!).models.retirement.age,
+    ),
+  ).toBe(120)
+})
+
 test('installs the complete static shell and opens new workspaces offline', async ({
   page,
   context,

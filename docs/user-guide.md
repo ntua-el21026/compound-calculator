@@ -55,7 +55,7 @@ Negative returns are supported within the domains described in the [mathematical
 
 ## Configure cash flows
 
-Open **Cash flows** and choose **None**, **Deposits**, **Withdrawals**, or **Both** under **Flow type**. Deposits and withdrawals have their own amounts, frequencies, timing, and annual adjustments.
+Open **Cash flows** and choose **No cash flows**, **Deposits**, **Withdrawals**, or **Both** under **Flow type**. Deposits and withdrawals have their own amounts, frequencies, timing, and annual adjustments.
 
 ### Frequency and timing
 
@@ -173,7 +173,9 @@ Select two or three named plans for a side-by-side comparison across all five wo
 
 **Copy link** shares the current workspace and currency. Calculator links include its comparison scenarios. Goal Planner links use the active scenario. Investment Timeline includes its starting balance, phases, and transactions. Retirement shares its own inputs. Risk Analysis includes the selected source and simulation settings. The link excludes unrelated workspaces, saved names, theme, language, and historical files. Anyone with the link can read its assumptions.
 
-A link opens an isolated **Shared preview**. Compound removes the fragment from the address bar and keeps your working draft intact. **Save a copy** stores the preview under a new name. **Return to draft** discards preview edits. **Replace current plan** makes the preview your working plan, including default settings for workspaces missing from the link. You can undo that replacement temporarily. Reloading an unaccepted preview returns to your working draft.
+A link opens an isolated **Shared preview**. Compound removes the fragment from the address bar and keeps your working draft intact. **Save a copy** stores the preview under a new name. **Return to draft** discards preview edits and loads the latest valid draft, including changes saved in another tab. **Replace current plan** makes the preview your working plan, including default settings for workspaces missing from the link. **Undo** restores the draft as it stood immediately before replacement. Reloading an unaccepted preview returns to your working draft.
+
+If another tab has saved a newer draft, automatic saving stops in the older tab. To keep your edits there, save a named copy in **My plans** before reloading.
 
 **Copy summary** copies the current results. A manual copy field appears if clipboard access is unavailable.
 

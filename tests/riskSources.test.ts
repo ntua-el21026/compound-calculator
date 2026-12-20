@@ -4,6 +4,7 @@ import { calculate, defaultPlan } from '../src/finance'
 import { defaultRetirement, projectRetirement } from '../src/planning/retirement'
 import { defaultTimeline, timeline } from '../src/planning/timeline'
 import {
+  changeRiskSource,
   riskGrid,
   validRisk,
   defaultRisk,
@@ -43,6 +44,24 @@ const sources = {
 }
 
 describe('source-aligned risk paths', () => {
+  it.each(['timeline', 'retirement'] as const)(
+    'drops only invalid calculator overrides when switching to %s',
+    (source) => {
+      for (const expectedReturn of [NaN, -96, 101]) {
+        const draft = { ...options, expectedReturn, target: 200_000 }
+        expect(validRisk({ ...draft, source })).toBe(false)
+        const next = changeRiskSource(draft, source)
+        expect(next).toEqual({ ...draft, source, expectedReturn: null })
+        expect(validRisk(next)).toBe(true)
+        expect(validRisk(changeRiskSource({ ...draft, volatility: 101 }, source))).toBe(false)
+      }
+      const valid = { ...options, expectedReturn: 0 }
+      expect(changeRiskSource(changeRiskSource(valid, source), 'calculator')).toEqual({
+        ...valid,
+        source: 'calculator',
+      })
+    },
+  )
   it('keeps nominal paths independent of unavailable inflation-adjusted results', () => {
     const plan = { ...defaultPlan, inflation: -99 }
     expect(() => calculate(plan)).toThrow(RangeError)

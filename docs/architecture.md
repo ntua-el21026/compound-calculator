@@ -2,7 +2,7 @@
 
 [Compound](../README.md) · [Development and deployment](development.md)
 
-Compound 3.1.0 is a static React application written in strict TypeScript. The browser evaluates plans, validates imported data, and builds reports. The financial modules expose numerical results independently of React so the same models can serve the interactive views, background calculations, and tests.
+Compound 3.1.1 is a static React application written in strict TypeScript. The browser evaluates plans, validates imported data, and builds reports. The financial modules expose numerical results independently of React so the same models can serve the interactive views, background calculations, and tests.
 
 ## Calculation boundaries
 
@@ -67,7 +67,7 @@ The [library](../src/library.ts) distinguishes the editable session from named s
 | `compound:library:v2` | Named version 2 snapshots |
 | `compound:theme:v1` and `compound:language` | Local display preferences |
 
-A browser with only version 1 data starts in Calculator and receives default settings for the planning models. Draft writes require valid calculator and workspace inputs. The interface reports storage failures. Named copies change through explicit library operations. An intervening library change in another tab prevents a stale write.
+A browser with only version 1 data starts in Calculator and receives default settings for the planning models. Automatic saves require valid inputs and compare both stored draft records with the versions last read or saved by the tab. A conflict leaves the newer draft intact and prompts the user to reload. Where supported, Web Locks serialize these checks and writes across tabs. Browsers without Web Locks and pending saves at page exit use the same version check without a lock. Named copies change through explicit library operations. An intervening library change in another tab prevents a stale write.
 
 JSON import accepts a legacy calculator payload, a session, or a named collection. Validators reject unexpected keys, out-of-domain settings, invalid calculator projections, and excessive counts before merging any entries. Input files are limited to 1 MiB and the library to 40 entries. Imports resolve name collisions without overwriting existing copies. Structural validity cannot guarantee a feasible goal or a simulation within numerical bounds.
 
@@ -83,7 +83,7 @@ Link versions are independent of storage versions. The application reads base64u
 
 For version 3, Goal Planner includes the active scenario, Timeline includes starting capital and phases with transactions, and Retirement includes its own inputs. Risk links include the selected source and its sensitivity configuration. Names, unrelated plans, theme, language, and historical files stay outside these links.
 
-On load, the application removes the fragment from the address bar. A valid link opens an editable preview with automatic draft writes suspended. The recipient can save a named copy, replace the draft, or return to it. An invalid link leaves the draft in place. URL fragments stay out of HTTP requests, but anyone with a link can decode its inputs.
+On load, the application removes the fragment from the address bar. A valid link opens an editable preview with automatic draft writes suspended. Returning reads and validates the current draft without writing to storage. Explicit replacement captures that draft for undo. The recipient can also save a named copy independently. An invalid link leaves the draft in place. URL fragments stay out of HTTP requests, but anyone with a link can decode its inputs.
 
 ## Reporting
 

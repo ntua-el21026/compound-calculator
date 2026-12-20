@@ -376,7 +376,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             <div className="flow-select">
               <label htmlFor="flow">{t('Flow type')}</label>
               <Select id="flow" label={t('Flow type')} value={flowType} onChange={selectFlows}>
-                <option value="none">{t('None')}</option>
+                <option value="none">{t('No cash flows')}</option>
                 <option value="deposit">{t('Deposits')}</option>
                 <option value="withdrawal">{t('Withdrawals')}</option>
                 <option value="both">{t('Both')}</option>

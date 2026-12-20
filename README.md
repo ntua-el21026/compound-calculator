@@ -1,6 +1,6 @@
 # Compound
 
-**Investment and retirement planning by Michail Athanasios Peppas** · Version 3.1.0
+**Investment and retirement planning by Michail Athanasios Peppas** · Version 3.1.1
 
 [Open Compound](https://compound-projection.vercel.app/) · [User guide](docs/user-guide.md) · [Architecture](docs/architecture.md) · [Development and deployment](docs/development.md)
 

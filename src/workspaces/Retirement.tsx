@@ -81,8 +81,9 @@ function forecast(settings: RetirementSettings, currency: Currency, lang: Langua
     taxesPaid,
     totalShortfall,
   } = data
-  const event = (n: number | null) =>
-    n === null ? t('None') : dateLabel(start, n, lang) + ' · ' + duration(s.age * 12 + n, lang)
+  const event = (n: number) => dateLabel(start, n, lang) + ' · ' + duration(s.age * 12 + n, lang)
+  const depletion = depletionMonth === null ? t('Not depleted') : event(depletionMonth)
+  const firstGap = firstShortfall === null ? null : event(firstShortfall)
   const independence = fiMonth === null ? t('Beyond the horizon') : event(fiMonth)
   const lines = [
     { label: t('Portfolio'), values: monthly.map((row) => row.balance) },
@@ -108,8 +109,8 @@ function forecast(settings: RetirementSettings, currency: Currency, lang: Langua
       [t('Projected at retirement'), cash(atRetirement.balance)],
       [t('Required at retirement'), requirement],
       [t('Financial independence'), independence],
-      [t('Portfolio depletion'), event(depletionMonth)],
-      [t('First spending gap'), event(firstShortfall)],
+      [t('Portfolio depletion'), depletion],
+      [t('First spending gap'), firstGap ?? t('No spending gap')],
       [t('Total spending gap'), gap],
       [t('Final balance'), cash(final.balance)],
       [funded ? t('Surplus') : t('Funding gap'), difference],
@@ -148,14 +149,13 @@ function forecast(settings: RetirementSettings, currency: Currency, lang: Langua
     fiAge: fiMonth === null ? null : duration(s.age * 12 + fiMonth, lang),
     lines,
     report,
-    firstShortfall,
-    depletionMonth,
+    firstGap,
+    depletion,
     taxesPaid,
     funded,
     difference,
     requirement,
     gap,
-    event,
   }
 }
 
@@ -257,16 +257,16 @@ export function Retirement({
             </div>
             <div className="p-section">
               <h3 data-testid="retirement-status">
-                {data.firstShortfall === null
+                {data.firstGap === null
                   ? t('Spending covered through age') +
                     ' ' +
                     s.lifeExpectancy.toLocaleString(localeTag(lang))
-                  : t('First spending gap in') + ' ' + data.event(data.firstShortfall)}
+                  : t('First spending gap in') + ' ' + data.firstGap}
               </h3>
               <dl className="p-kpis">
                 <div>
                   <dt>{t('Portfolio depletion')}</dt>
-                  <dd>{data.event(data.depletionMonth)}</dd>
+                  <dd>{data.depletion}</dd>
                 </div>
                 <div>
                   <dt>{t('Unfunded expenses')}</dt>

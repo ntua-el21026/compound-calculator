@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useState, useRef, useCallback, lazy, Suspense } from 'react'
 import { t, activate, language, languageKey, errorText } from './locale'
-import { empty, draftKey, validModels, type Session, type Tab, type initialState } from './library'
+import {
+  empty,
+  readDraft,
+  withDraftLock,
+  writeDraft,
+  validModels,
+  type Session,
+  type Tab,
+  type initialState,
+} from './library'
 import { Navigation, tabLabel } from './components/Navigation'
 import { Library } from './components/Library'
 import { prepareReport, calculatorReport } from './reports'
 import type { Report, ReportMode } from './workspaces/shared'
 import { PrintReport } from './components/PrintReport'
 import { Plus, Trash2, X, ChartNoAxesCombined, RotateCcw, SlidersHorizontal } from 'lucide-react'
-import { defaults, project, save, storageKey, themeKey, type Settings } from './state'
+import { defaults, project, save, themeKey, type Settings } from './state'
 import type { Plan } from './finance'
 import { money, planName, type Mode } from './format'
 import { Header } from './components/Header'
@@ -36,6 +45,9 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   const [lang, changeLang] = useState(language)
   const [reportMode, setReportMode] = useState<ReportMode>('annual')
   const [preview, setPreview] = useState(start.previous)
+  const draft = useRef<{ version: typeof start.version; data?: Session }>({
+    version: start.version,
+  })
   const [library, setLibrary] = useState(false)
   const [output, publish] = useState<{ data: Session; lang: string; report: Report | null } | null>(
     null,
@@ -109,20 +121,48 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute('content', theme === 'dark' ? '#09191e' : '#e1f1ed')
   }, [theme])
+  const storageError = useCallback(() => {
+    setNotice({ text: t('Storage is unavailable. Copy a link to keep this plan.'), undo: null })
+  }, [])
   useEffect(() => {
-    if (
-      !preview &&
-      ready &&
-      (!save(storageKey, JSON.stringify(settings)) ||
-        !save(draftKey, JSON.stringify({ version: 2, tab, models })))
-    ) {
-      const id = setTimeout(
-        () => notify(t('Storage is unavailable. Copy a link to keep this plan.')),
-        100,
-      )
-      return () => clearTimeout(id)
+    if (preview || !ready || data === draft.current.data) return
+    let pending = true
+    function persist() {
+      if (!pending) return
+      pending = false
+      const result = writeDraft(data, draft.current.version)
+      if (result === 'conflict')
+        notify(t('Draft changed in another tab. Reload to use the latest version.'))
+      else if (result === 'unavailable') storageError()
+      else draft.current = { version: result, data }
     }
-  }, [settings, ready, tab, models, preview])
+    void withDraftLock(persist).catch(storageError)
+    // An immediate reload can unload the page before the queued lock is granted.
+    window.addEventListener('pagehide', persist)
+    return () => {
+      pending = false
+      window.removeEventListener('pagehide', persist)
+    }
+  }, [data, ready, preview, storageError])
+
+  function leavePreview(replace: boolean) {
+    if (!preview) return
+    void withDraftLock(() => {
+      const latest = readDraft(preview)
+      if (replace) {
+        const result = writeDraft(data, latest.version)
+        if (typeof result === 'string') return storageError()
+        draft.current = { version: result, data }
+        notify(t('Saved'), latest.data)
+      } else {
+        draft.current = latest
+        update(latest.data)
+        bump((n) => n + 1)
+        notify(t('Previous settings restored.'))
+      }
+      setPreview(null)
+    }).catch(storageError)
+  }
   useEffect(() => {
     if (!notice.text) return
     const id = setTimeout(() => setNotice({ text: '', undo: null }), notice.undo ? 12000 : 3800)
@@ -222,26 +262,10 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
           <button className="p-primary" disabled={!ready} onClick={() => setLibrary(true)}>
             {t('Save a copy')}
           </button>
-          <button
-            className="p-action"
-            disabled={!ready}
-            onClick={() => {
-              setPreview(null)
-              notify(t('Saved'), preview)
-            }}
-          >
+          <button className="p-action" disabled={!ready} onClick={() => leavePreview(true)}>
             {t('Replace current plan')}
           </button>
-          <button
-            onClick={() => {
-              update(preview)
-              setPreview(null)
-              bump((n) => n + 1)
-              notify(t('Previous settings restored.'))
-            }}
-          >
-            {t('Return to draft')}
-          </button>
+          <button onClick={() => leavePreview(false)}>{t('Return to draft')}</button>
         </aside>
       )}
       <Navigation current={tab} onTab={navigate} />

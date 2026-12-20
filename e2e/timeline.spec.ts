@@ -1,4 +1,5 @@
 import { changeLanguage } from './preferences'
+import { strFromU8, unzipSync } from 'fflate'
 import { readFile } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -76,6 +77,29 @@ test('inspects exact boundaries and transaction months with the keyboard, pointe
   await expect(page.getByRole('combobox', { name: 'Edit phase', exact: true })).toHaveValue('2')
   await button(page, 'Remove phase').click()
   await expect(slider).toHaveAttribute('aria-valuemax', '360')
+})
+
+test('distinguishes no depletion from missing cash flows in Greek results and exports', async ({
+  page,
+}) => {
+  await changeLanguage(page, 'el')
+  const share = button(page, 'Κοινοποίηση')
+  await share.click()
+  const download = page.waitForEvent('download')
+  await button(page, 'Λήψη XLSX').click()
+  const workbook = unzipSync(await readFile(await (await download).path()))
+  const results = strFromU8(workbook['xl/worksheets/sheet2.xml'])
+  expect(results).toContain('Δεν εξαντλήθηκε')
+  expect(results).not.toContain('Χωρίς ροές')
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+  await expect(page.locator('.report-results')).toContainText('Δεν εξαντλήθηκε')
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+  await button(page, 'Σύνταξη').click()
+  await expect(page.getByText('Δεν εξαντλήθηκε', { exact: true })).toBeVisible()
+  await expect(share).toBeEnabled()
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+  await expect(page.locator('.report-results')).toContainText('Δεν υπήρξε έλλειμμα')
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
 })
 
 test('keeps the timeline readable in Greek at narrow widths and in dark mode', async ({ page }) => {
