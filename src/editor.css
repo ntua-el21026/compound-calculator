@@ -78,22 +78,24 @@
 .with-select .field {
   grid-area: 1/2/3/3;
 }
-.hint {
+.label-line {
   position: relative;
+}
+.hint {
   display: inline-flex;
 }
 .hint button {
   min-height: 26px;
   width: 26px;
-  margin-left: -3px;
+  margin-inline-start: -3px;
 }
 .hint [role='tooltip'] {
   position: absolute;
   z-index: 9;
   bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(280px, 100vw - 42px);
+  inset-inline-start: 0;
+  width: min(280px, 100%);
+  overflow-wrap: anywhere;
   padding: 13px 15px;
   border-radius: 10px;
   font-size: 14px;
@@ -146,9 +148,8 @@
 }
 
 .knob .hint [role='tooltip'] {
-  left: -80px;
-  transform: none;
-  width: min(256px, 100cqi - 32px);
+  /* The rate label occupies half the row. The tip can use the full row. */
+  width: min(280px, 100cqi);
 }
 .dial .field {
   container-type: inline-size;
@@ -378,11 +379,9 @@
 .pair:has(.extended) {
   grid-template-columns: 1fr;
 }
-.advanced .hint [role='tooltip'] {
-  left: auto;
-  right: -42px;
-  transform: none;
-  width: min(250px, 100vw - 72px);
+.hint [role='tooltip'][data-below] {
+  top: calc(100% + 10px);
+  bottom: auto;
 }
 .check input {
   width: 18px;
@@ -394,7 +393,7 @@
 :is(.knob, .compound) .compact .selection {
   display: inline-flex;
   align-items: center;
-  padding-right: 20px;
+  padding-inline-end: 20px;
   min-height: 38px;
   white-space: nowrap;
   pointer-events: none;
@@ -432,9 +431,6 @@
   }
   .knob .dial.horizon .numeric {
     padding-inline: 6px;
-  }
-  .knob .hint [role='tooltip'] {
-    left: -72px;
   }
 }
 @media (min-width: 660px) and (max-width: 969px) {

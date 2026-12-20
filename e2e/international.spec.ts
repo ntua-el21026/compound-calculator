@@ -206,3 +206,47 @@ test.describe('first visit', () => {
     await expect(page.getByTestId('balance')).toContainText('€')
   })
 })
+
+test.describe('localized touch hints', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 780 } })
+  for (const start of [0, 4, 8]) {
+    const group = supported.slice(start, start + 4)
+    test(
+      'keeps rate and fee explanations inside the screen · ' + group.join(', '),
+      async ({ page }) => {
+        await page.goto('/')
+        await button(page, 'Advanced settings').tap()
+        for (const lang of group) {
+          await changeLanguage(page, lang)
+          const catalog = (await import(`../src/messages/${lang}.json`, { with: { type: 'json' } }))
+            .default
+          await page.evaluate(() => document.fonts.ready)
+          const covered = await page.locator('.compact').evaluateAll((fields) =>
+            fields.some((field) => {
+              const arrow = field.querySelector('svg')!.getBoundingClientRect()
+              return [...field.querySelectorAll('.selection span')].some((item) => {
+                const rect = item.getBoundingClientRect()
+                return rect.width > 0 && rect.left < arrow.right && rect.right > arrow.left
+              })
+            }),
+          )
+          expect(covered).toBe(false)
+          for (const key of ['About interest rates', 'About fees']) {
+            const help = button(page, catalog[key])
+            await help.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+            await help.tap()
+            const tip = page.getByRole('tooltip')
+            await expect(tip).toBeVisible()
+            const box = await tip.boundingBox()
+            expect(box!.x).toBeGreaterThanOrEqual(0)
+            expect(box!.x + box!.width).toBeLessThanOrEqual(320)
+            expect(box!.y).toBeGreaterThanOrEqual(0)
+            expect(box!.y + box!.height).toBeLessThanOrEqual(780)
+            await help.tap()
+            await expect(tip).toBeHidden()
+          }
+        }
+      },
+    )
+  }
+})

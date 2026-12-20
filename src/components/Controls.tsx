@@ -1,7 +1,7 @@
 import { inputNumber, parseNumber } from '../numbers'
 import { t, errorText } from '../locale'
 import { flushSync } from 'react-dom'
-import { useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
 import type { Mode } from '../format'
 
@@ -176,6 +176,23 @@ export function Slider({
 
 export function Hint({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const tooltip = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const tip = tooltip.current
+    if (!open || !tip) return
+    function position() {
+      if (!tip) return
+      const anchor = tip.closest('.label-line')!.getBoundingClientRect()
+      const pinned = tip.closest('.editor')?.querySelector<HTMLElement>('.edit-balance')
+      const top = pinned?.offsetHeight ?? 0
+      const above = anchor.top - top - 10
+      const below = window.innerHeight - anchor.bottom - 10
+      tip.toggleAttribute('data-below', above < tip.offsetHeight && below > above)
+    }
+    position()
+    window.addEventListener('resize', position)
+    return () => window.removeEventListener('resize', position)
+  }, [open])
   // WebKit can synthesize a mouse click after a touch pointer event.
   const mouse = useRef(false)
   const id = useId()
@@ -208,7 +225,7 @@ export function Hint({ label, children }: { label: string; children: ReactNode }
         <Info size={16} aria-hidden="true" />
       </button>
       {open && (
-        <span role="tooltip" id={id}>
+        <span ref={tooltip} role="tooltip" id={id}>
           {children}
         </span>
       )}
