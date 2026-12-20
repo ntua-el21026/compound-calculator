@@ -1,4 +1,4 @@
-import { t } from './locale'
+import { t, localeTag } from './locale'
 import type { Row } from './finance'
 import type { Currency, Mode } from './format'
 
@@ -15,22 +15,8 @@ const labels = {
   earnings: 'Total net earnings',
   closing: 'Closing balance',
   real: 'Inflation-adjusted balance',
-} satisfies Partial<Record<keyof Row, string>>
+} as const satisfies Partial<Record<keyof Row, string>>
 
-const greekLabels = {
-  opening: 'Αρχικό υπόλοιπο',
-  deposits: 'Καταθέσεις',
-  requested: 'Αιτούμενες αναλήψεις',
-  withdrawals: 'Αναλήψεις',
-  shortfall: 'Έλλειμμα αναλήψεων',
-  gross: 'Μικτά κέρδη',
-  fees: 'Χρεώσεις',
-  net: 'Καθαρά κέρδη',
-  invested: 'Καθαρό κεφάλαιο',
-  earnings: 'Συνολικά καθαρά κέρδη',
-  closing: 'Τελικό υπόλοιπο',
-  real: 'Πραγματικό υπόλοιπο',
-}
 export function columnsFor(rows: Row[]) {
   const end = rows.at(-1)
   const hasShortfall = (end?.totalShortfall ?? 0) > 0
@@ -42,19 +28,17 @@ export function columnsFor(rows: Row[]) {
     })
     .map((key) => ({
       key,
-      label:
-        key === 'withdrawals' && hasShortfall
-          ? t('Fulfilled withdrawals', 'Αναλήψεις που καλύφθηκαν')
-          : t(labels[key], greekLabels[key]),
+      label: key === 'withdrawals' && hasShortfall ? t('Fulfilled withdrawals') : t(labels[key]),
     }))
 }
 
 export function periodLabel(month: number, mode: Mode) {
-  if (month === 0) return t('Start', 'Αρχή')
-  if (mode === 'monthly') return t('Month ', 'Μήνας ') + month
+  if (month === 0) return t('Start')
+  if (mode === 'monthly')
+    return t('Month') + ' ' + month.toLocaleString(localeTag(), { useGrouping: false })
   const remainder = month % 12
-  const year = t('Year ', 'Έτος ') + Math.ceil(month / 12)
-  return remainder ? `${year} (${remainder} ${t('mo', 'μ.')})` : year
+  const year = t('Year') + ' ' + Math.ceil(month / 12).toLocaleString(localeTag())
+  return remainder ? `${year} (${remainder.toLocaleString(localeTag())} ${t('mo')})` : year
 }
 
 export function breakdownCsv(rows: Row[], currency: Currency, mode: Mode) {
@@ -70,8 +54,8 @@ export function breakdownCsv(rows: Row[], currency: Currency, mode: Mode) {
   // Only application-owned labels and unsigned period indices enter text cells.
   // Never serialize form strings. Negative amounts stay numeric in spreadsheets.
   const header = [
-    t('Period', 'Περίοδος'),
-    t('Elapsed months', 'Μήνες'),
+    t('Period'),
+    t('Elapsed months'),
     ...columns.map(({ label }) => `${label} (${currency})`),
   ]
   const lines = [header.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')]

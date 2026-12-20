@@ -29,6 +29,12 @@ export function project(plan: Plan): Result {
     return { projection: calculate(plan), errors }
   } catch (e) {
     if (!(e instanceof RangeError)) throw e
+    // A real balance can exceed the reporting range under extreme deflation.
+    // Keep valid nominal results, marking purchasing power unavailable.
+    if (plan.inflation !== null) {
+      const nominal = project({ ...plan, inflation: null })
+      if (nominal.projection) return nominal
+    }
     return { projection: null, errors: { plan: e.message } }
   }
 }

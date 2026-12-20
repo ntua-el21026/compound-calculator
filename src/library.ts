@@ -101,7 +101,7 @@ export function parseBackup(raw: string): SavedPlan[] | null {
     if (!exact(data, ['version', 'entries'])) {
       const legacy = decode(raw)
       const single = legacy ? { ...empty, calculator: legacy } : session(data)
-      return single ? [{ name: t('Imported plan', 'Εισαγόμενο πλάνο'), data: single }] : null
+      return single ? [{ name: t('Imported plan'), data: single }] : null
     }
     const items = data.entries
     if (data.version !== 2 || !Array.isArray(items) || !items.length || items.length > limit)
@@ -136,37 +136,89 @@ export function uniqueName(name: string, entries: SavedPlan[]) {
   return result
 }
 
-// A link carries only the visible model. Saved names, unrelated workspaces,
-// language and theme stay local. Keep calculator links readable by version 1.
+// A calculator comparison displays all its scenarios. Other workspaces only
+// need one scenario, its starting capital, or no calculator values at all.
 export function makeLink({ calculator, tab, models }: Session, base: string) {
   if (tab === 'calculator') return shareURL(calculator, base)
   const url = new URL(base)
   url.search = ''
-  const raw = JSON.stringify({ version: 2, tab, calculator, model: models[tab] })
-  url.hash = 'plan=2.' + btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+  const selected = calculator.plans[calculator.active]
+  const source = tab === 'risk' ? (models.risk.source ?? 'calculator') : tab
+  const linked =
+    source === 'timeline'
+      ? { initial: selected.initial, timeline: models.timeline }
+      : source === 'retirement'
+        ? { retirement: models.retirement }
+        : { plan: source === 'goals' ? { ...selected, goal: null } : selected }
+  const key = models.risk.source ?? 'calculator'
+  const model =
+    tab === 'risk'
+      ? {
+          risk: {
+            ...models.risk,
+            expectedReturn: source === 'calculator' ? models.risk.expectedReturn : null,
+            grids: models.risk.grids?.[key] ? { [key]: models.risk.grids[key] } : undefined,
+          },
+        }
+      : tab === 'goals'
+        ? {
+            goals: {
+              ...models.goals,
+              ...(models.goals.mode === 'withdrawal'
+                ? { target: defaultGoals.target }
+                : { reserve: defaultGoals.reserve }),
+              inflation: models.goals.basis === 'real' ? models.goals.inflation : null,
+            },
+          }
+        : {}
+  const raw = JSON.stringify({
+    version: 3,
+    tab,
+    currency: calculator.currency,
+    ...linked,
+    ...model,
+  })
+  url.hash = 'plan=3.' + btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
   return url.href
 }
 export function loadLink(hash: string, local: Session): Session | null {
-  if (!hash.startsWith('#plan=2.')) {
+  if (!/^#plan=[23]\./.test(hash)) {
     const calculator = sharedSettings(hash)
     return calculator ? { ...local, calculator, tab: 'calculator' } : null
   }
   if (hash.length > 32000) return null
   try {
-    const data: unknown = JSON.parse(atob(hash.slice(8).replaceAll('-', '+').replaceAll('_', '/')))
-    if (
-      !exact(data, ['version', 'tab', 'calculator', 'model']) ||
-      data.version !== 2 ||
-      !isTab(data.tab) ||
-      data.tab === 'calculator'
-    )
-      return null
-    return session({
-      version: 2,
-      tab: data.tab,
-      calculator: data.calculator,
-      models: { ...local.models, [data.tab]: data.model },
-    })
+    const data = JSON.parse(atob(hash.slice(8).replaceAll('-', '+').replaceAll('_', '/')))
+    if (!data || !isTab(data.tab) || data.tab === 'calculator') return null
+    const tab: Exclude<Tab, 'calculator'> = data.tab
+    if (hash.startsWith('#plan=2.')) {
+      if (!exact(data, ['version', 'tab', 'calculator', 'model']) || data.version !== 2) return null
+      return session({
+        version: 2,
+        tab,
+        calculator: data.calculator,
+        models: { ...local.models, [tab]: data.model },
+      })
+    }
+    if (data.version !== 3 || (tab === 'risk' && !validRisk(data.risk))) return null
+    const source = tab === 'risk' ? (data.risk.source ?? 'calculator') : tab
+    const fields =
+      source === 'timeline'
+        ? ['initial', 'timeline']
+        : source === 'retirement'
+          ? ['retirement']
+          : ['plan']
+    if (tab === 'goals' || tab === 'risk') fields.push(tab)
+    if (!exact(data, ['version', 'tab', 'currency', ...fields])) return null
+    const models = { ...local.models }
+    for (const key of Object.keys(models))
+      if (fields.includes(key)) Object.assign(models, { [key]: data[key] })
+    const plan = source === 'timeline' ? { ...defaultPlan, initial: data.initial } : data.plan
+    const calculator =
+      source === 'retirement'
+        ? { ...local.calculator, currency: data.currency }
+        : { ...defaults, plans: [plan], currency: data.currency }
+    return session({ version: 2, tab, models, calculator })
   } catch {
     return null
   }
@@ -185,18 +237,15 @@ export function initialState() {
     /* An unreadable draft does not invalidate saved snapshots. */
   }
   const link = location.hash.startsWith('#plan=')
-  const shared = link ? loadLink(location.hash, local) : null
+  const shared = link ? loadLink(location.hash, empty) : null
   if (link) history.replaceState(null, '', location.pathname + location.search)
   return {
     data: shared ?? local,
     theme: read(themeKey) === 'dark' ? 'dark' : 'light',
     message: shared
-      ? t('Shared plan loaded.', 'Το κοινόχρηστο πλάνο φορτώθηκε.')
+      ? t('Shared plan loaded.')
       : link
-        ? t(
-            'This link is invalid. Your settings are unchanged.',
-            'Μη έγκυρος σύνδεσμος. Οι ρυθμίσεις διατηρήθηκαν.',
-          )
+        ? t('This link is invalid. Your settings are unchanged.')
         : '',
     previous: shared ? local : null,
   }
@@ -221,9 +270,9 @@ export function templates() {
     withdrawal: { ...defaultPlan.deposit!, amount: 1500, change: 2 },
   }
   return [
-    { name: t('Long-term investing', 'Μακροχρόνια επένδυση'), data: empty },
+    { name: t('Long-term investing'), data: empty },
     {
-      name: t('Home deposit', 'Προκαταβολή κατοικίας'),
+      name: t('Home deposit'),
       data: {
         ...empty,
         tab: 'goals',
@@ -232,11 +281,11 @@ export function templates() {
       },
     },
     {
-      name: t('Save, then draw income', 'Αποταμίευση και αναλήψεις'),
+      name: t('Save, then draw income'),
       data: { ...empty, tab: 'timeline' },
     },
     {
-      name: t('Retirement income', 'Σύνταξη με αναλήψεις'),
+      name: t('Retirement income'),
       data: {
         ...empty,
         tab: 'retirement',

@@ -17,6 +17,50 @@ const flat = {
 }
 
 describe('Retirement and financial independence', () => {
+  it.each([
+    [1, 356208],
+    [100, 356207.15],
+    [1000, 356207.144],
+  ] as const)('quotes the smallest feasible reserve for currency scale %i', (unit, minimum) => {
+    const s = {
+      ...defaultRetirement,
+      age: 65,
+      retirementAge: 65,
+      lifeExpectancy: 90,
+      expenses: 2500,
+      pension: 1000,
+      returnAfter: 4,
+      inflation: 2,
+      tax: 0,
+    }
+    const exact =
+      1500 *
+      Array.from({ length: 300 }, (_, i) => (1.02 / 1.04) ** ((i + 1) / 12)).reduce(
+        (a, b) => a + b,
+        0,
+      )
+    const funded = projectRetirement({ ...s, investments: minimum }, { unit })
+    expect(funded.atRetirement.required).toBeCloseTo(exact, 6)
+    expect(funded.atRetirement.minimum).toBe(minimum)
+    expect(funded.fiMonth).toBe(0)
+    expect(funded.firstShortfall).toBeNull()
+    expect(funded.surplus).toBe(0)
+    const gap = projectRetirement(
+      { ...s, investments: (Math.round(minimum * unit) - 1) / unit },
+      { unit },
+    )
+    expect(gap.fiMonth).toBe(1)
+    expect(gap.firstShortfall).toBe(300)
+    expect(gap.totalShortfall).toBeGreaterThan(0)
+    expect(gap.fundingGap).toBe(1 / unit)
+  })
+  it('keeps an exact minor-unit reserve when the reverse sum drifts by roundoff', () => {
+    const exact = projectRetirement({ ...flat, expenses: 0.1, pension: 0, investments: 1.2 })
+    expect(exact.atRetirement.minimum).toBe(1.2)
+    expect(exact.fundingGap).toBe(0)
+    expect(exact.fiMonth).toBe(0)
+    expect(exact.firstShortfall).toBeNull()
+  })
   it('distinguishes a funded terminal draw from an earlier exhaustion and a genuine shortfall', () => {
     const exact = projectRetirement(flat)
     expect(exact.atRetirement.required).toBe(12000)

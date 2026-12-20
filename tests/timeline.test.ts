@@ -81,6 +81,16 @@ describe('Investment timeline', () => {
     expect(result.final).toMatchObject({ shortfall: 90, closing: 0 })
   })
 
+  it('keeps large same-month amounts identical across input permutations', () => {
+    const entries = [700000000000.005, 1234567.89, 20.05, 99999999999.005].map((amount) => ({
+      month: 1,
+      kind: 'deposit' as const,
+      amount,
+    }))
+    const a = project(0, [phase()], entries)
+    expect(a).toEqual(project(0, [phase()], [entries[1], entries[0], entries[3], entries[2]]))
+    expect(a.final.closing).toBe(800001234586.95)
+  })
   it('indexes cash flows on phase anniversaries and resets their bases in each phase', () => {
     const p = phase({
       deposit: 100,

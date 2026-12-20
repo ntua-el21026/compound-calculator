@@ -1,4 +1,5 @@
 import { checked } from '../finance'
+import { thresholdValue } from '../finance/currency'
 
 export interface RetirementSettings {
   age: number
@@ -80,13 +81,18 @@ export interface RetirementMonth {
   balance: number
   real: number
   required: number
+  /** Smallest sufficient amount in the selected currency. */
+  minimum: number
 }
 
 // Nominal, month-end cash flows. Today's budgets follow the monthly price index.
 // The pension begins after the selected retirement age, including in the
 // counterfactual where savings stop before pension eligibility.
-export function projectRetirement(s: RetirementSettings) {
-  if (!validRetirement(s)) throw new RangeError('invalid')
+export function projectRetirement(
+  s: RetirementSettings,
+  { unit = 100, nominalOnly = false }: { unit?: 1 | 100 | 1000; nominalOnly?: boolean } = {},
+) {
+  if (!validRetirement(s) || ![1, 100, 1000].includes(unit)) throw new RangeError('invalid')
   const retirement = (s.retirementAge - s.age) * 12
   const months = (s.lifeExpectancy - s.age) * 12
   const logPrices = Math.log1p(s.inflation / 100) / 12
@@ -112,6 +118,19 @@ export function projectRetirement(s: RetirementSettings) {
     const terminalFactor = Math.max(1, after ** (months - month))
     if (Number.EPSILON * value * terminalFactor > 1e-4) return 0
     return Math.min(1e-4 / terminalFactor, 4 * months * Number.EPSILON * value)
+  }
+  function sufficient(available: number, month: number) {
+    return (
+      available >= required[month] || required[month] - available <= tolerance(available, month)
+    )
+  }
+
+  // Smallest signed adjustment on the currency lattice. Test the lower
+  // neighbor against the very same reserve predicate used for independence.
+  function adjustment(available: number, month: number) {
+    const difference = required[month] - available
+    const down = thresholdValue(difference, 'down', unit)
+    return sufficient(available + down, month) ? down : thresholdValue(difference, 'up', unit)
   }
   let exactReserve = false
   let balance = s.investments
@@ -152,7 +171,7 @@ export function projectRetirement(s: RetirementSettings) {
       // If the selected retirement is underfunded, also test the alternative
       // of continuing to work and save without drawing the pension early.
       working = retired ? checked(working * before + s.saving * prices) : balance
-      if (working + tolerance(working, month) >= required[month]) fiMonth = month
+      if (sufficient(working, month)) fiMonth = month
     }
     monthly.push({
       month,
@@ -164,13 +183,18 @@ export function projectRetirement(s: RetirementSettings) {
       taxes,
       shortfall,
       balance,
-      real: checked(balance / prices),
+      real: nominalOnly ? balance / prices : checked(balance / prices),
       required: required[month],
+      minimum: adjustment(0, month),
     })
   }
+  const atRetirement = monthly[retirement]
+  const delta = adjustment(atRetirement.balance, retirement)
   return {
     monthly,
-    atRetirement: monthly[retirement],
+    atRetirement,
+    fundingGap: Math.max(0, delta),
+    surplus: Math.max(0, -delta),
     final: monthly[months],
     fiMonth,
     depletionMonth,

@@ -1,3 +1,4 @@
+import { changeLanguage } from './preferences'
 import { readFile } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -91,7 +92,7 @@ test('keeps Greek and English risk views navigable in light and dark themes', as
   for (const lang of ['en', 'el']) {
     if (lang === 'el') {
       await button(page, 'Switch to dark mode').click()
-      await button(page, 'ΕΛ · Ελληνικά').click()
+      await changeLanguage(page, 'el')
       await expect(page.getByRole('heading', { name: 'Διάμεσο τελικό υπόλοιπο' })).toBeVisible()
       await expect(page.getByTestId('risk-median')).toContainText('383.621,10')
       await button(page, 'Κατανομή').click()
@@ -166,4 +167,41 @@ test('replays consecutive synthetic annual factors locally and exports balances'
   await csv(raw.replace('2004,', '2007,'))
   await expect(replay.getByRole('alert')).toBeVisible()
   await expect(total).toHaveCount(0)
+})
+
+test('links each source, varies axes and restores source-specific heatmap choices', async ({
+  page,
+}) => {
+  const select = (name: string) => page.getByRole('combobox', { name })
+  const value = page.locator('.risk-difference').first()
+  const median = page.getByTestId('risk-median')
+  await field(page, 'Annual log volatility').fill('0')
+  await select('Projection source').selectOption('timeline')
+  await expect(median).toHaveText('€142,280.57')
+  await expect(value).toContainText('€142,280.57')
+  await select('Horizontal axis').selectOption('return')
+  await expect(select('Vertical axis')).toHaveValue('duration')
+  await select('Horizontal axis').selectOption('fee')
+  await select('Vertical axis').selectOption('inflation')
+  await select('Outcome').selectOption('real')
+  await select('Phase').selectOption({ value: '1' })
+  await expect(page.locator('.risk-map').getByRole('radio')).toHaveCount(25)
+  await expect(median).toHaveText('€142,280.57')
+  await select('Projection source').selectOption('retirement')
+  await expect(median).toHaveText('€1,004,432.54')
+  await expect(value).toContainText('€376,779.52')
+  await select('Outcome').selectOption('required')
+  await expect(value).toContainText('€645,219.94')
+  await select('Projection source').selectOption('timeline')
+  await page.reload()
+  await expect(median).toHaveText('€142,280.57')
+  await expect(select('Horizontal axis')).toHaveValue('fee')
+  await expect(select('Vertical axis')).toHaveValue('inflation')
+  await expect(select('Outcome')).toHaveValue('real')
+  await expect(select('Phase')).toHaveValue('1')
+  await button(page, 'Edit source').click()
+  await expect(page.getByTestId('risk-median')).toHaveCount(0)
+  await button(page, 'Risk Analysis').click()
+  await select('Projection source').selectOption('calculator')
+  await expect(median).toHaveText('€462,290.03')
 })

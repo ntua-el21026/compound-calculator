@@ -387,6 +387,19 @@ describe('precision at financial boundaries', () => {
     }
   })
 
+  it('preserves a 0.001 withdrawal deficit after trillions of cumulative deposits', () => {
+    const deposit = { ...defaultPlan.deposit!, amount: 300000000000 }
+    const result = calculate({
+      ...defaultPlan,
+      rate: 0,
+      years: 1,
+      initial: 0,
+      deposit,
+      withdrawal: { ...deposit, amount: 300000000000.001 },
+    })
+    for (const row of result.monthly.slice(1)) expect(row.shortfall).toBeGreaterThan(0.0009)
+    expect(result.final.totalShortfall).toBeCloseTo(0.012, 3)
+  })
   it('preserves actual cent shortfalls at the upper input limit', () => {
     const row = final({ initial: 1e12 - 0.01, withdrawal: flow({ frequency: 1, amount: 1e12 }) })
     expect(row.totalShortfall).toBeCloseTo(0.01, 2)

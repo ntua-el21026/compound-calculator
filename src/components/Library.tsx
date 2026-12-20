@@ -14,58 +14,25 @@ import {
   type SavedPlan,
 } from '../library'
 import { read, save } from '../state'
-import { t } from '../locale'
-import { money, duration, planName } from '../format'
+import { t, localeTag } from '../locale'
+import { planName } from '../format'
 import { download } from '../reports'
 import { tabLabel } from './Navigation'
-import { calculate } from '../finance'
-import { goalTarget } from '../planning/goals'
-import { timeline } from '../planning/timeline'
-import { projectRetirement } from '../planning/retirement'
-
+import { PlanComparison } from './PlanComparison'
 interface Props {
+  preview: boolean
   data: Session
   ready: boolean
   close: () => void
   load: (next: Session, message: string) => void
 }
 
-function compare(entry: SavedPlan) {
-  const { calculator: c, models } = entry.data
-  const plan = c.plans[c.active]
-  const final = calculate(plan).final
-  let retirement
-  try {
-    retirement = projectRetirement(models.retirement).atRetirement
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error
-  }
-  const fmt = (n: number) => money(n, c.currency)
-  function checked(fn: () => number) {
-    try {
-      return fmt(fn())
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error
-      return t('Outside range', 'Εκτός ορίων')
-    }
-  }
-  return [
-    entry.name,
-    duration(final.month),
-    fmt(final.closing),
-    fmt(final.earnings),
-    fmt(goalTarget(models.goals)),
-    checked(() => timeline(plan.initial, models.timeline).final.closing),
-    retirement ? fmt(retirement.balance) : '—',
-    retirement ? fmt(retirement.required) : '—',
-  ]
-}
-
-export function Library({ data, ready, close, load }: Props) {
+export function Library({ preview, data, ready, close, load }: Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const upload = useRef<HTMLInputElement>(null)
   const [raw, setRaw] = useState(() => read(libraryKey))
   const entries = useMemo(() => (raw ? parseBackup(raw) : []), [raw])
+  const comparison = useRef<HTMLDivElement>(null)
   const [selected, select] = useState<SavedPlan[]>([])
   const [name, setName] = useState('')
   const [notice, setNotice] = useState('')
@@ -78,42 +45,21 @@ export function Library({ data, ready, close, load }: Props) {
   useEffect(() => {
     modal.current?.showModal()
   }, [])
-  const comparison = useMemo(() => (selected.length >= 2 ? selected.map(compare) : []), [selected])
   const options = templates()
-  const labels = [
-    t('Name', 'Όνομα'),
-    t('Duration', 'Διάρκεια'),
-    t('Calculator balance', 'Υπόλοιπο υπολογιστή'),
-    t('Net earnings', 'Καθαρά κέρδη'),
-    t('Goal target', 'Στόχος'),
-    t('Timeline balance', 'Υπόλοιπο χρονοδιαγράμματος'),
-    t('At retirement', 'Στη σύνταξη'),
-    t('Required capital', 'Απαιτούμενο κεφάλαιο'),
-  ]
   const list = entries ?? []
   function commit(next: SavedPlan[], msg: string) {
     if (!entries) return
     if (next.length > limit) {
-      setNotice(t('Up to 40 saved plans.', 'Έως 40 αποθηκευμένα πλάνα.'))
+      setNotice(t('Up to 40 saved plans.'))
       return
     }
     const value = next.length ? backup(next) : ''
     if (raw !== read(libraryKey)) {
-      setNotice(
-        t(
-          'Plans changed in another tab. Reopen My plans.',
-          'Τα πλάνα άλλαξαν σε άλλη καρτέλα. Ανοίξτε τα ξανά.',
-        ),
-      )
+      setNotice(t('Plans changed in another tab. Reopen My plans.'))
       return
     }
     if (!save(libraryKey, value)) {
-      setNotice(
-        t(
-          'Browser storage is unavailable. Download a JSON backup.',
-          'Μη διαθέσιμος χώρος. Αποθηκεύστε αντίγραφο JSON.',
-        ),
-      )
+      setNotice(t('Browser storage is unavailable. Download a JSON backup.'))
       return
     }
     setRaw(value)
@@ -128,9 +74,7 @@ export function Library({ data, ready, close, load }: Props) {
       !usableName(value) ||
       list.some((e) => e !== omit && e.name.toLowerCase() === value.toLowerCase())
     ) {
-      setNotice(
-        t('Use a unique name of 1–60 characters.', 'Δώστε μοναδικό όνομα με 1–60 χαρακτήρες.'),
-      )
+      setNotice(t('Use a unique name of 1–60 characters.'))
       return
     }
     return value
@@ -141,59 +85,62 @@ export function Library({ data, ready, close, load }: Props) {
       if (!incoming) throw new RangeError()
       const next = [...list]
       for (const entry of incoming) next.push({ ...entry, name: uniqueName(entry.name, next) })
-      commit(next, t('Imported plans', 'Εισαχθέντα πλάνα') + ' · ' + incoming.length)
+      commit(next, t('Imported plans') + ' · ' + incoming.length)
     } catch {
-      setNotice(
-        t(
-          'Invalid JSON backup. No plans changed.',
-          'Μη έγκυρο αρχείο JSON. Δεν έγινε καμία αλλαγή.',
-        ),
-      )
+      setNotice(t('Invalid JSON backup. No plans changed.'))
     }
   }
   return (
     <dialog className="library" ref={modal} aria-labelledby="library-title" onCancel={close}>
       <div className="library-top">
-        <h2 id="library-title">{t('My plans', 'Τα πλάνα μου')}</h2>
-        <button aria-label={t('Close', 'Κλείσιμο')} onClick={close}>
+        <h2 id="library-title">{t('My plans')}</h2>
+        {selected.length > 1 && (
+          <button
+            className="p-action jump-compare"
+            onClick={(event) => {
+              const panel = comparison.current
+              const title = event.currentTarget.parentElement
+              if (!panel || !title) return
+              panel.style.scrollMarginBlockStart = title.offsetHeight + 6 + 'px'
+              panel.focus({ preventScroll: true })
+              panel.scrollIntoView({ block: 'start' })
+            }}
+          >
+            {t('Compare')} ({selected.length.toLocaleString(localeTag())})
+          </button>
+        )}
+        <button aria-label={t('Close')} onClick={close}>
           <X size={20} />
         </button>
       </div>
       <p className="p-sub">
-        {t(
-          'The working plan saves automatically on this device. Save a named copy to keep all five workspaces together.',
-          'Το τρέχον πλάνο αποθηκεύεται αυτόματα στη συσκευή σας. Κρατήστε ένα αντίγραφο και των πέντε ενοτήτων με δικό του όνομα.',
-        )}
+        {preview
+          ? t('Your draft is unchanged.')
+          : t(
+              'The working plan saves automatically on this device. Save a named copy to keep all five workspaces together.',
+            )}
       </p>
       <form
         className="library-form"
         onSubmit={(e) => {
           e.preventDefault()
           const valid = checkName(name)
-          if (valid && ready)
-            commit([...list, { name: valid, data }], t('Saved', 'Αποθηκεύτηκε') + ' · ' + valid)
+          if (valid && ready) commit([...list, { name: valid, data }], t('Saved') + ' · ' + valid)
         }}
       >
         <label className="p-field">
-          {t('Plan name', 'Όνομα πλάνου')}
+          {t('Plan name')}
           <input maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <button className="p-primary" disabled={!ready || !entries}>
           <Save size={17} />
-          {t('Save a copy', 'Αποθήκευση αντιγράφου')}
+          {t('Save a copy')}
         </button>
       </form>
-      {!ready && (
-        <p className="p-error">
-          {t(
-            'Correct input errors before saving.',
-            'Διορθώστε τα σφάλματα πριν από την αποθήκευση.',
-          )}
-        </p>
-      )}
+      {!ready && <p className="p-error">{t('Correct input errors before saving.')}</p>}
       <div className="library-form">
         <label className="p-field">
-          {t('New plan from template', 'Νέο πλάνο από πρότυπο')}
+          {t('New plan from template')}
           <select value={preset} onChange={(e) => pick(+e.target.value)}>
             {options.map((o, i) => (
               <option value={i} key={i}>
@@ -204,31 +151,39 @@ export function Library({ data, ready, close, load }: Props) {
         </label>
         <button
           className="p-action"
-          onClick={() => load(options[preset].data, options[preset].name)}
+          onClick={() =>
+            load(
+              {
+                ...options[preset].data,
+                calculator: {
+                  ...options[preset].data.calculator,
+                  currency: data.calculator.currency,
+                },
+              },
+              options[preset].name,
+            )
+          }
         >
           <FolderPlus size={17} />
-          {t('New plan', 'Νέο πλάνο')}
+          {t('New plan')}
         </button>
       </div>
       {entries === null && (
         <p className="p-error">
-          {t(
-            'Saved plans could not be read. Export the original data for recovery.',
-            'Δεν ήταν δυνατή η ανάγνωση των πλάνων. Εξαγάγετε τα αρχικά δεδομένα.',
-          )}
+          {t('Saved plans could not be read. Export the original data for recovery.')}
         </p>
       )}
       <div className="library-tools">
         <button className="p-action" disabled={!entries} onClick={() => upload.current?.click()}>
           <Upload size={16} />
-          {t('Import JSON', 'Εισαγωγή JSON')}
+          {t('Import JSON')}
         </button>
         <input
           hidden
           ref={upload}
           type="file"
           accept=".json,application/json"
-          aria-label={t('Choose backup', 'Επιλογή αντιγράφου')}
+          aria-label={t('Choose backup')}
           onChange={(e) => {
             const f = e.target.files?.[0]
             if (f) void importPlans(f)
@@ -241,7 +196,7 @@ export function Library({ data, ready, close, load }: Props) {
           onClick={() => download('compound-plans.json', raw!, 'application/json')}
         >
           <Download size={16} />
-          {t('Export all', 'Εξαγωγή όλων')}
+          {t('Export all')}
         </button>
       </div>
       {notice && (
@@ -251,39 +206,142 @@ export function Library({ data, ready, close, load }: Props) {
       )}
       {!!list.length && (
         <p className="p-sub">
-          {t(
-            'Select two or three plans to compare. Open a copy to edit it.',
-            'Επιλέξτε δύο ή τρία πλάνα για σύγκριση. Ανοίξτε αντίγραφο για επεξεργασία.',
-          )}
+          {t('Select two or three plans to compare. Open a copy to edit it.')}
         </p>
       )}
-      {comparison.length > 0 && (
+      {list.map((entry) => {
+        const checked = selected.includes(entry)
+        return (
+          <div key={entry.name} className="saved-entry">
+            <label>
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={!checked && selected.length === 3}
+                aria-label={t('Compare') + ' ' + entry.name}
+                onChange={() =>
+                  select(checked ? selected.filter((e) => e !== entry) : [...selected, entry])
+                }
+              />
+              <span>
+                {entry.name}
+                <small>
+                  {tabLabel(entry.data.tab)} · {entry.data.calculator.currency}
+                </small>
+              </span>
+            </label>
+            <div>
+              <button
+                className="p-action"
+                onClick={() => load(entry.data, t('Opened') + ' · ' + entry.name)}
+              >
+                {t('Open')}
+              </button>
+              <button
+                aria-label={t('Update') + ' ' + entry.name}
+                title={t('Replace with working plan')}
+                disabled={!ready}
+                onClick={() => change({ target: entry, action: 'update' })}
+              >
+                <Save size={17} />
+              </button>
+              <button
+                aria-label={t('Duplicate') + ' ' + entry.name}
+                title={t('Duplicate')}
+                onClick={() =>
+                  commit(
+                    [...list, { ...entry, name: uniqueName(entry.name, list) }],
+                    t('Plan duplicated.'),
+                  )
+                }
+              >
+                <Copy size={17} />
+              </button>
+              <button
+                aria-label={t('Rename') + ' ' + entry.name}
+                title={t('Rename')}
+                onClick={() => {
+                  rename(entry.name)
+                  change({ target: entry, action: 'rename' })
+                }}
+              >
+                <Pencil size={17} />
+              </button>
+              <button
+                aria-label={t('Export') + ' ' + entry.name}
+                title={t('Export JSON')}
+                onClick={() => download('compound-plan.json', backup([entry]), 'application/json')}
+              >
+                <Download size={17} />
+              </button>
+              <button
+                aria-label={t('Delete') + ' ' + entry.name}
+                title={t('Delete')}
+                onClick={() => change({ target: entry, action: 'delete' })}
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+            {edit?.target === entry && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (edit.action === 'delete')
+                    commit(
+                      list.filter((x) => x !== entry),
+                      t('Plan deleted.'),
+                    )
+                  else if (edit.action === 'update')
+                    commit(
+                      list.map((x) => (x === entry ? { ...entry, data } : x)),
+                      t('Plan updated.'),
+                    )
+                  else {
+                    const valid = checkName(newName, entry)
+                    if (valid)
+                      commit(
+                        list.map((x) => (x === entry ? { ...entry, name: valid } : x)),
+                        t('Plan renamed.'),
+                      )
+                  }
+                }}
+              >
+                {edit.action === 'rename' ? (
+                  <label className="p-field">
+                    {t('New name')}
+                    <input
+                      maxLength={60}
+                      required
+                      value={newName}
+                      onChange={(e) => rename(e.target.value)}
+                    />
+                  </label>
+                ) : edit.action === 'delete' ? (
+                  t('Delete this saved copy?')
+                ) : (
+                  t('Replace this copy with the working plan?')
+                )}
+                <button className="p-primary">
+                  <Check size={16} />
+                  {t('Confirm')}
+                </button>
+                <button type="button" onClick={() => change(null)}>
+                  {t('Cancel')}
+                </button>
+              </form>
+            )}
+          </div>
+        )
+      })}
+      {selected.length > 1 && (
         <div
+          ref={comparison}
           className="p-table"
           tabIndex={0}
           role="region"
-          aria-label={t('Saved comparison', 'Σύγκριση πλάνων')}
+          aria-label={t('Saved comparison')}
         >
-          <table>
-            <thead>
-              <tr>
-                <th>{labels[0]}</th>
-                {comparison.map((c) => (
-                  <th key={c[0]}>{c[0]}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {labels.slice(1).map((label, i) => (
-                <tr key={label}>
-                  <th>{label}</th>
-                  {comparison.map((c) => (
-                    <td key={c[0]}>{c[i + 1]}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <PlanComparison selected={selected} />
           {selected.every(
             (e) => e.data.calculator.currency === selected[0].data.calculator.currency,
           ) ? (
@@ -304,139 +362,13 @@ export function Library({ data, ready, close, load }: Props) {
                 )
               }
             >
-              {t('Compare in calculator', 'Σύγκριση στον υπολογιστή')}
+              {t('Compare in calculator')}
             </button>
           ) : (
-            <p className="p-sub">
-              {t('Different currencies. No conversion.', 'Διαφορετικά νομίσματα χωρίς μετατροπή.')}
-            </p>
+            <p className="p-sub">{t('Different currencies. No conversion.')}</p>
           )}
         </div>
       )}
-      {list.map((entry) => {
-        const checked = selected.includes(entry)
-        return (
-          <div key={entry.name} className="saved-entry">
-            <label>
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled={!checked && selected.length === 3}
-                aria-label={t('Compare ', 'Σύγκριση ') + entry.name}
-                onChange={() =>
-                  select(checked ? selected.filter((e) => e !== entry) : [...selected, entry])
-                }
-              />
-              <span>
-                {entry.name}
-                <small>
-                  {tabLabel(entry.data.tab)} · {entry.data.calculator.currency}
-                </small>
-              </span>
-            </label>
-            <div>
-              <button
-                className="p-action"
-                onClick={() => load(entry.data, t('Opened', 'Άνοιγμα') + ' · ' + entry.name)}
-              >
-                {t('Open', 'Άνοιγμα')}
-              </button>
-              <button
-                aria-label={t('Update ', 'Ενημέρωση ') + entry.name}
-                title={t('Replace with working plan', 'Αντικατάσταση με το τρέχον πλάνο')}
-                disabled={!ready}
-                onClick={() => change({ target: entry, action: 'update' })}
-              >
-                <Save size={17} />
-              </button>
-              <button
-                aria-label={t('Duplicate ', 'Αντιγραφή ') + entry.name}
-                title={t('Duplicate', 'Αντιγραφή')}
-                onClick={() =>
-                  commit(
-                    [...list, { ...entry, name: uniqueName(entry.name, list) }],
-                    t('Plan duplicated.', 'Δημιουργήθηκε αντίγραφο.'),
-                  )
-                }
-              >
-                <Copy size={17} />
-              </button>
-              <button
-                aria-label={t('Rename ', 'Μετονομασία ') + entry.name}
-                title={t('Rename', 'Μετονομασία')}
-                onClick={() => {
-                  rename(entry.name)
-                  change({ target: entry, action: 'rename' })
-                }}
-              >
-                <Pencil size={17} />
-              </button>
-              <button
-                aria-label={t('Export ', 'Εξαγωγή ') + entry.name}
-                title={t('Export JSON', 'Εξαγωγή JSON')}
-                onClick={() => download('compound-plan.json', backup([entry]), 'application/json')}
-              >
-                <Download size={17} />
-              </button>
-              <button
-                aria-label={t('Delete ', 'Διαγραφή ') + entry.name}
-                title={t('Delete', 'Διαγραφή')}
-                onClick={() => change({ target: entry, action: 'delete' })}
-              >
-                <Trash2 size={17} />
-              </button>
-            </div>
-            {edit?.target === entry && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (edit.action === 'delete')
-                    commit(
-                      list.filter((x) => x !== entry),
-                      t('Plan deleted.', 'Το πλάνο διαγράφηκε.'),
-                    )
-                  else if (edit.action === 'update')
-                    commit(
-                      list.map((x) => (x === entry ? { ...entry, data } : x)),
-                      t('Plan updated.', 'Το πλάνο ενημερώθηκε.'),
-                    )
-                  else {
-                    const valid = checkName(newName, entry)
-                    if (valid)
-                      commit(
-                        list.map((x) => (x === entry ? { ...entry, name: valid } : x)),
-                        t('Plan renamed.', 'Το πλάνο μετονομάστηκε.'),
-                      )
-                  }
-                }}
-              >
-                {edit.action === 'rename' ? (
-                  <label className="p-field">
-                    {t('New name', 'Νέο όνομα')}
-                    <input
-                      maxLength={60}
-                      required
-                      value={newName}
-                      onChange={(e) => rename(e.target.value)}
-                    />
-                  </label>
-                ) : edit.action === 'delete' ? (
-                  t('Delete this saved copy?', 'Διαγραφή αντιγράφου;')
-                ) : (
-                  t('Replace this copy with the working plan?', 'Αντικατάσταση με το τρέχον πλάνο;')
-                )}
-                <button className="p-primary">
-                  <Check size={16} />
-                  {t('Confirm', 'Επιβεβαίωση')}
-                </button>
-                <button type="button" onClick={() => change(null)}>
-                  {t('Cancel', 'Ακύρωση')}
-                </button>
-              </form>
-            )}
-          </div>
-        )
-      })}
     </dialog>
   )
 }

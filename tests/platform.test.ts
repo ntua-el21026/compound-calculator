@@ -15,7 +15,7 @@ import {
   type Session,
 } from '../src/library'
 import { workbook } from '../src/workbook'
-import { calculatorReport, csvReport } from '../src/reports'
+import { calculatorReport, csvReport, prepareReport } from '../src/reports'
 import { readMarket, replay } from '../src/planning/history'
 
 const base = 'https://example.test/?remove=1#private'
@@ -89,7 +89,7 @@ describe('workspace isolation and schema migration', () => {
             calculator: { ...defaults, plans: [{ ...defaultPlan, initial }] },
           }
           const result = loadLink(new URL(makeLink(data, base)).hash, empty)
-          expect(result).toEqual(data)
+          expect(result).toEqual(tab === 'retirement' ? { ...data, calculator: defaults } : data)
           expect(parseBackup(backup([{ name: 'Αποταμίευση', data }]))?.[0].data).toEqual(data)
         },
       ),
@@ -99,13 +99,18 @@ describe('workspace isolation and schema migration', () => {
 describe('offline reports', () => {
   it('writes a numeric workbook without formula execution or malformed XML text', () => {
     const p = calculate(defaultPlan)
-    const report = calculatorReport(p, 'EUR', 'monthly')
+    const report = prepareReport(calculatorReport(p, 'EUR', 'monthly'), empty, 'monthly')
     report.summary.push(['Δοκιμή', '=<1&2>'])
-    const sheet = strFromU8(unzipSync(workbook(report, 'EUR'))['xl/worksheets/sheet1.xml'])
-    expect(sheet).toContain('=&lt;1&amp;2&gt;')
-    expect(sheet).not.toContain('<f>')
-    expect(sheet).toContain('<v>' + p.final.closing + '</v>')
-    expect(sheet.match(/<row /g)).toHaveLength(305)
+    const parts = unzipSync(workbook(report, 'EUR'))
+    const sheets = [1, 2, 3].map((i) => strFromU8(parts['xl/worksheets/sheet' + i + '.xml']))
+    expect(sheets[0]).toContain('APR')
+    expect(sheets[1]).toContain('=&lt;1&amp;2&gt;')
+    for (const sheet of sheets) {
+      expect(sheet).not.toContain('<f>')
+      expect(sheet).toContain('state="frozen"')
+    }
+    expect(sheets[2]).toContain('<v>' + p.final.closing + '</v>')
+    expect(sheets[2].match(/<row /g)).toHaveLength(302)
     expect(csvReport({ ...report, rows: [['=1+1', 'a"b', -10]] })).toContain('"\'=1+1","a""b",-10')
   })
   it('uses the annual table only, combines market and risk-free factors, and prorates the last year', () => {

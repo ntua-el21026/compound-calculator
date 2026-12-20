@@ -1,22 +1,33 @@
+import { thresholdMoney } from '../format'
 import { useEffect, useState, useRef } from 'react'
 import { ChevronDown, Shuffle } from 'lucide-react'
-import { duration, money, percent, symbol } from '../format'
+import { duration, money, percent, percentLabel, minorScale, symbol } from '../format'
 import {
   riskRange,
   sampleSizes,
   simulationInputs,
   validRisk,
   type RiskSettings,
+  type RiskSource,
+  type RiskSources,
 } from '../planning/risk'
 import type { RiskMessage, RiskResult } from '../planning/riskSimulation'
 import { Field, type Report, type WorkspaceProps } from './shared'
-import { RiskChart, SensitivityGrid } from './RiskCharts'
+import { RiskChart } from './RiskCharts'
+import { SensitivityGrid } from './RiskSensitivity'
+import { riskMonths } from '../planning/riskSource'
+import { retirementAssumptions } from './Retirement'
+import { precise } from '../reports'
+import { localeTag, t } from '../locale'
 import './risk.css'
 
-type Props = WorkspaceProps<RiskSettings>
-type Locale = Props['lang']
-const translate = (lang: Locale) => (en: string, el: string) => (lang === 'el' ? el : en)
-
+type Props = WorkspaceProps<RiskSettings> &
+  Required<Pick<RiskSources, 'timeline' | 'retirement'>> & { onViewSource: () => void }
+function sourceName(source: RiskSource) {
+  if (source === 'timeline') return t('Investment Timeline')
+  if (source === 'retirement') return t('Retirement')
+  return t('Calculator')
+}
 // The key also guards the render before the previous worker is terminated.
 // Never show or export an older result alongside newer assumptions.
 function useSimulation(job: string) {
@@ -53,73 +64,69 @@ function useSimulation(job: string) {
   return response?.job === job ? response.message : undefined
 }
 
-function stressNames(lang: Locale) {
-  const t = translate(lang)
+function stressNames() {
   return {
-    steady: t('Steady return', 'Σταθερή απόδοση'),
-    slow: t('2 pp lower each year', 'Μείωση 2 π.μ. ετησίως'),
-    early: t('Early shock', 'Αρχικό σοκ'),
-    late: t('Late shock', 'Τελικό σοκ'),
+    steady: t('Steady return'),
+    slow: t('2 pp lower each year'),
+    early: t('Early shock'),
+    late: t('Late shock'),
   }
 }
 function riskReport(
-  { plan, currency, settings, lang }: Pick<Props, 'plan' | 'currency' | 'settings' | 'lang'>,
+  {
+    plan,
+    currency,
+    settings,
+    lang,
+    retirement,
+  }: Pick<Props, 'plan' | 'currency' | 'settings' | 'lang' | 'retirement'>,
   result: RiskResult,
 ): Report {
-  const t = translate(lang)
   const cash = (v: number) => money(v, currency, lang)
-  const flow = (item: typeof plan.deposit) =>
-    item
-      ? [
-          cash(item.amount) + ' × ' + item.frequency + t('/year', '/έτος'),
-          item.timing === 'begin'
-            ? t('period start', 'αρχή περιόδου')
-            : t('period end', 'τέλος περιόδου'),
-          t('annual change ', 'ετήσια μεταβολή ') +
-            (item.adjustment === 'fixed' ? cash(item.change) : percent(item.change, lang)),
-        ].join(' · ')
-      : '—'
   const chance = (n: number) => percent((n * 100) / settings.paths, lang)
   const { expectedReturn, target } = simulationInputs(plan, settings)
-  const names = stressNames(lang)
+  const names = stressNames()
+  const source = settings.source ?? 'calculator'
+  const rows = (points: RiskResult['points']) =>
+    points.map((p) => [p.month, p.p10, p.p25, p.p50, p.p75, p.p90])
+  const annual = rows(result.points)
   return {
-    title: t('Risk Analysis', 'Ανάλυση κινδύνου'),
+    title: t('Risk Analysis'),
     series: [3, 1, 5],
+    rows: annual,
+    annualRows: annual,
+    monthlyRows: result.monthly ? rows(result.monthly) : undefined,
+    columns: [t('Month'), 'P10', 'P25', 'P50', 'P75', 'P90'],
     summary: [
-      [t('Median final balance', 'Διάμεσο τελικό υπόλοιπο'), cash(result.points.at(-1)!.p50)],
-      [
-        t('Start', 'Αρχικό κεφάλαιο'),
-        cash(plan.initial) + ' · ' + duration(plan.years * 12 + plan.months, lang),
-      ],
-      [t('Deposits', 'Καταθέσεις'), flow(plan.deposit)],
-      [t('Withdrawals', 'Αναλήψεις'), flow(plan.withdrawal)],
-      [t('Target balance', 'Στόχος υπολοίπου'), cash(target)],
-      [t('At or above target at end', 'Επίτευξη στόχου στη λήξη'), chance(result.endedAbove)],
-      [t('Ever reached target', 'Επίτευξη στόχου οποτεδήποτε'), chance(result.reached)],
-      [t('Depleted by withdrawals', 'Εξάντληση από αναλήψεις'), chance(result.depleted)],
-      [t('Missed any withdrawal', 'Έλλειμμα ανάληψης'), chance(result.shortfalls)],
-      [t('Expected annual return', 'Αναμενόμενη ετήσια απόδοση'), percent(expectedReturn, lang)],
-      [
-        t('Annual log volatility', 'Ετήσια λογαριθμική μεταβλητότητα'),
-        percent(settings.volatility, lang),
-      ],
-      [t('Annual fee', 'Ετήσια χρέωση'), percent(plan.fee, lang)],
-      [t('Paths', 'Διαδρομές'), settings.paths],
-      [t('Random seed', 'Αρχική τιμή γεννήτριας'), settings.seed],
+      [t('Median final balance'), cash(result.points.at(-1)!.p50)],
+      [t('Real median at finish'), result.realMedian === null ? '—' : cash(result.realMedian)],
+      [t('At or above target at end'), chance(result.endedAbove)],
+      [t('Ever reached target'), chance(result.reached)],
+      [t('Depleted by withdrawals'), chance(result.depleted)],
+      [t('Missed any withdrawal'), chance(result.shortfalls)],
       ...Object.entries(result.cases).map(([id, value]): [string, string] => [
         names[id as keyof typeof names],
         value ? cash(value.final) : '—',
       ]),
+    ],
+    assumptions: [
+      [t('Projection source'), sourceName(source)],
+      ...(source === 'retirement' ? retirementAssumptions(retirement) : []),
+      [t('Target balance'), precise(target)],
       [
-        t('Model', 'Μοντέλο'),
+        t('Expected annual return'),
+        source === 'calculator' ? percentLabel(precise(expectedReturn)) : t('Source rates'),
+      ],
+      [t('Annual log volatility'), percentLabel(precise(settings.volatility))],
+      [t('Paths'), settings.paths],
+      [t('Random seed'), settings.seed],
+      [
+        t('Model'),
         t(
           'Independent monthly lognormal factors. Nominal balances by percentile. Shocks cut the gross factor by 30% for one year.',
-          'Ανεξάρτητοι μηνιαίοι λογαριθμοκανονικοί συντελεστές. Ονομαστικά υπόλοιπα ανά εκατοστημόριο. Τα σοκ μειώνουν τον μικτό συντελεστή κατά 30% για ένα έτος.',
         ),
       ],
     ],
-    columns: [t('Month', 'Μήνας'), 'P10', 'P25', 'P50', 'P75', 'P90'],
-    rows: result.points.map((p) => [p.month, p.p10, p.p25, p.p50, p.p75, p.p90]),
   }
 }
 
@@ -132,34 +139,27 @@ function StressTable({
   cases: RiskResult['cases']
   months: number
 }) {
-  const t = translate(lang)
-  const names = stressNames(lang)
+  const names = stressNames()
   const { early, late } = cases
   const showWithdrawals = Object.values(cases).some((item) => item?.depleted)
   const difference = early && late ? early.final - late.final : null
   const cash = (v: number) => money(v, currency, lang)
   return (
     <section className="risk-section">
-      <h2>{t('Sequence of returns', 'Σειρά αποδόσεων')}</h2>
+      <h2>{t('Sequence of returns')}</h2>
       <p className="p-sub">
         {t(
           'Compare a 30% cut to the gross growth factor in the first or last 12 months. Both shocks have the same total market return.',
-          'Συγκρίνετε μείωση του μικτού συντελεστή αύξησης κατά 30% στους πρώτους ή τους τελευταίους 12 μήνες. Η συνολική απόδοση της αγοράς παραμένει ίδια.',
         )}
       </p>
-      <div
-        className="p-table"
-        role="region"
-        aria-label={t('Stress scenarios', 'Σενάρια πίεσης')}
-        tabIndex={0}
-      >
+      <div className="p-table" role="region" aria-label={t('Stress scenarios')} tabIndex={0}>
         <table>
           <thead>
             <tr>
-              <th scope="col">{t('Scenario', 'Σενάριο')}</th>
-              <th scope="col">{t('Final balance', 'Τελικό υπόλοιπο')}</th>
-              {showWithdrawals && <th scope="col">{t('Shortfall', 'Έλλειμμα')}</th>}
-              {showWithdrawals && <th scope="col">{t('Depleted', 'Εξάντληση')}</th>}
+              <th scope="col">{t('Scenario')}</th>
+              <th scope="col">{t('Final balance')}</th>
+              {showWithdrawals && <th scope="col">{t('Shortfall')}</th>}
+              {showWithdrawals && <th scope="col">{t('Depleted')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -169,13 +169,11 @@ function StressTable({
                 {c ? (
                   <>
                     <td>{cash(c.final)}</td>
-                    {showWithdrawals && <td>{cash(c.shortfall)}</td>}
-                    {showWithdrawals && <td>{c.depleted ? t('Yes', 'Ναι') : t('No', 'Όχι')}</td>}
+                    {showWithdrawals && <td>{thresholdMoney(c.shortfall, currency)}</td>}
+                    {showWithdrawals && <td>{c.depleted ? t('Yes') : t('No')}</td>}
                   </>
                 ) : (
-                  <td colSpan={showWithdrawals ? 3 : 1}>
-                    {t('Outside model limits', 'Εκτός ορίων')}
-                  </td>
+                  <td colSpan={showWithdrawals ? 3 : 1}>{t('Outside model limits')}</td>
                 )}
               </tr>
             ))}
@@ -186,15 +184,12 @@ function StressTable({
         <p className="p-sub">
           {t(
             'At one year or less, both shocks cover the same period. Partial years use a proportional log return.',
-            'Για διάστημα έως ένα έτος, τα σοκ καλύπτουν την ίδια περίοδο. Για μέρος έτους η λογαριθμική απόδοση υπολογίζεται αναλογικά.',
           )}
         </p>
       ) : (
         difference !== null && (
           <p className="risk-difference">
-            <span>
-              {t('Early minus late, at the end', 'Διαφορά αρχικού και τελικού σοκ στη λήξη')}
-            </span>
+            <span>{t('Early minus late, at the end')}</span>
             <strong>{cash(difference)}</strong>
           </p>
         )
@@ -203,20 +198,37 @@ function StressTable({
   )
 }
 
-export function Risk({ plan, settings, lang, currency, onChange, onReport }: Props) {
-  const t = translate(lang)
+export function Risk({
+  plan,
+  settings,
+  lang,
+  currency,
+  onChange,
+  onReport,
+  timeline,
+  retirement,
+  onViewSource,
+}: Props) {
   const { expectedReturn, target } = simulationInputs(plan, settings)
-  const months = plan.years * 12 + plan.months
-  const valid =
-    validRisk(settings) && riskRange.expectedReturn(expectedReturn) && riskRange.target(target)
-  const job = valid ? JSON.stringify({ plan, settings }) : ''
-  const state = useSimulation(job)
+  const source = settings.source ?? 'calculator'
+  const sources: RiskSources = {
+    unit: minorScale(currency),
+    ...(source === 'timeline' ? { timeline } : source === 'retirement' ? { retirement } : {}),
+  }
+  const months = riskMonths(plan, settings, sources)
+  const valid = validRisk(settings) && riskRange.target(target)
+  const job = valid
+    ? JSON.stringify({ plan, settings: { ...settings, grids: undefined }, sources })
+    : ''
+  const [cancelled, setCancelled] = useState('')
+  const paused = valid && cancelled === job
+  const state = useSimulation(paused ? '' : job)
   const [histogram, setHistogram] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const result = state && 'result' in state ? state.result : undefined
   const update = (patch: Partial<RiskSettings>) => onChange({ ...settings, ...patch })
   const chance = (n: number) => percent((n * 100) / settings.paths, lang)
-  const count = (n: number) => n.toLocaleString(lang === 'el' ? 'el-GR' : 'en-US')
+  const count = (n: number) => n.toLocaleString(localeTag(lang))
   // Keep the controls below the chart stationary when a new job replaces it.
   useEffect(() => {
     const section = panel.current
@@ -228,37 +240,32 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
     return () => resize.disconnect()
   }, [result])
   useEffect(() => {
-    onReport(result ? riskReport({ plan, settings, lang, currency }, result) : null)
-  }, [result, plan, settings, currency, lang, onReport])
+    onReport(result ? riskReport({ plan, settings, lang, currency, retirement }, result) : null)
+  }, [result, plan, settings, currency, lang, onReport, retirement])
 
   return (
     <div className="planner">
       <section
         className="planner-main risk-main"
         ref={panel}
-        aria-busy={valid && (!state || 'progress' in state)}
+        aria-busy={valid && !paused && (!state || 'progress' in state)}
       >
-        <h2>{t('Median final balance', 'Διάμεσο τελικό υπόλοιπο')}</h2>
-        {!valid ? (
-          <p className="p-error">
-            {t(
-              'Correct the highlighted assumptions to resume.',
-              'Διορθώστε τις επισημασμένες παραδοχές για να συνεχίσετε.',
-            )}
-          </p>
+        <h2>{t('Median final balance')}</h2>
+        {paused ? (
+          <button className="p-action" onClick={() => setCancelled('')}>
+            {t('Resume simulation')}
+          </button>
+        ) : !valid ? (
+          <p className="p-error">{t('Correct the highlighted assumptions to resume.')}</p>
         ) : state && 'failed' in state ? (
           <p role="alert" className="p-error">
             {t(
               'A projection exceeded the model limits. Reduce the return, volatility, cash flows or duration. No paths were discarded.',
-              'Η προβολή ξεπέρασε τα όρια του μοντέλου. Μειώστε την απόδοση, τη μεταβλητότητα, τις ροές ή τη διάρκεια. Δεν απορρίφθηκαν διαδρομές.',
             )}
           </p>
         ) : state && 'unavailable' in state ? (
           <p role="alert" className="p-error">
-            {t(
-              'The simulation worker could not start. Reload the page to retry.',
-              'Δεν ήταν δυνατή η εκκίνηση της προσομοίωσης. Φορτώστε ξανά τη σελίδα.',
-            )}
+            {t('The simulation worker could not start. Reload the page to retry.')}
           </p>
         ) : result ? (
           <>
@@ -266,25 +273,33 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
               {money(result.points.at(-1)!.p50, currency, lang)}
             </div>
             <p className="p-sub">
-              {duration(months, lang)} · {count(settings.paths)}{' '}
-              {t('simulated paths', 'προσομοιώσεις')} · {t('Nominal target', 'Ονομαστικός στόχος')}{' '}
-              {money(target, currency, lang)}
+              {duration(months, lang)} · {count(settings.paths)} {t('simulated paths')} ·{' '}
+              {t('Nominal target')} {money(target, currency, lang)}
+              {source !== 'calculator' || plan.inflation !== null ? (
+                <>
+                  <br />
+                  {t('Real median at finish')} ·{' '}
+                  {result.realMedian === null
+                    ? t('Outside model limits')
+                    : money(result.realMedian, currency, lang)}
+                </>
+              ) : null}
             </p>
             <dl className="p-kpis">
               <div>
-                <dt>{t('Target at finish', 'Στόχος στη λήξη')}</dt>
+                <dt>{t('Target at finish')}</dt>
                 <dd>{chance(result.endedAbove)}</dd>
               </div>
               <div>
-                <dt>{t('Ever reached target', 'Στόχος οποτεδήποτε')}</dt>
+                <dt>{t('Ever reached target')}</dt>
                 <dd>{chance(result.reached)}</dd>
               </div>
               <div>
-                <dt>{t('Depletion risk', 'Κίνδυνος εξάντλησης')}</dt>
+                <dt>{t('Depletion risk')}</dt>
                 <dd>{chance(result.depleted)}</dd>
               </div>
               <div>
-                <dt>{t('Withdrawal shortfall', 'Έλλειμμα ανάληψης')}</dt>
+                <dt>{t('Withdrawal shortfall')}</dt>
                 <dd>{chance(result.shortfalls)}</dd>
               </div>
             </dl>
@@ -300,9 +315,12 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
           </>
         ) : (
           <div role="status" className="risk-wait">
-            {t('Simulating paths…', 'Προσομοίωση διαδρομών…')}
+            {t('Simulating paths…')}
+            <button className="p-action" onClick={() => setCancelled(job)}>
+              {t('Cancel simulation')}
+            </button>
             <progress
-              aria-label={t('Simulation progress', 'Πρόοδος προσομοίωσης')}
+              aria-label={t('Simulation progress')}
               max={1}
               value={state && 'progress' in state ? state.progress : undefined}
             />
@@ -310,53 +328,78 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
         )}
       </section>
       <aside className="planner-controls" id="parameters">
-        <h2>{t('Monte Carlo simulation', 'Προσομοίωση Monte Carlo')}</h2>
+        <h2>{t('Monte Carlo simulation')}</h2>
+        <div className="risk-source">
+          <label className="p-field">
+            {t('Projection source')}
+            <select
+              value={source}
+              onChange={(e) => update({ source: e.target.value as RiskSource })}
+            >
+              {(['calculator', 'timeline', 'retirement'] as const).map((item) => (
+                <option key={item} value={item}>
+                  {sourceName(item)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="p-action" type="button" onClick={onViewSource}>
+            {t('Edit source')}
+          </button>
+        </div>
         <p className="p-sub">
-          {t(
-            'Uses the calculator’s term, cash flows and fees.',
-            'Χρησιμοποιεί τη διάρκεια, τις ροές και τις χρεώσεις του υπολογιστή.',
-          )}
+          {source === 'timeline'
+            ? t(
+                'Uses the timeline’s phase returns, fees, indexed payments and one-time transactions.',
+              )
+            : source === 'retirement'
+              ? t(
+                  'Uses retirement balances, savings, indexed expenses, pension income and withdrawal tax.',
+                )
+              : t('Uses the calculator’s term, cash flows and fees.')}
         </p>
+        {source === 'calculator' && (
+          <Field
+            label={t('Expected annual return')}
+            signed
+            suffix="%"
+            value={settings.expectedReturn ?? Number(expectedReturn.toFixed(5))}
+            onChange={(expectedReturn) => update({ expectedReturn })}
+            error={
+              settings.expectedReturn === null || riskRange.expectedReturn(expectedReturn)
+                ? undefined
+                : t('Enter −95% to 100%.')
+            }
+          />
+        )}
         <Field
-          label={t('Expected annual return', 'Αναμενόμενη ετήσια απόδοση')}
-          signed
-          suffix="%"
-          value={settings.expectedReturn ?? Number(expectedReturn.toFixed(5))}
-          onChange={(expectedReturn) => update({ expectedReturn })}
-          error={
-            riskRange.expectedReturn(expectedReturn)
-              ? undefined
-              : t('Enter −95% to 100%.', 'Εισαγάγετε −95% έως 100%.')
-          }
-        />
-        <Field
-          label={t('Annual log volatility', 'Ετήσια λογαριθμική μεταβλητότητα')}
+          label={t('Annual log volatility')}
           suffix="%"
           value={settings.volatility}
           onChange={(volatility) => update({ volatility })}
-          error={
-            riskRange.volatility(settings.volatility)
-              ? undefined
-              : t('Enter 0% to 100%.', 'Εισαγάγετε 0% έως 100%.')
-          }
+          error={riskRange.volatility(settings.volatility) ? undefined : t('Enter 0% to 100%.')}
         />
         <Field
-          label={t('Target balance', 'Στόχος υπολοίπου')}
+          label={t('Target balance')}
           prefix={symbol(currency)}
           value={target}
           onChange={(target) => update({ target })}
           error={
-            riskRange.target(target)
-              ? undefined
-              : t(
-                  'Enter a positive target up to 1 trillion.',
-                  'Εισαγάγετε θετικό στόχο έως 1 τρισ.',
-                )
+            riskRange.target(target) ? undefined : t('Enter a positive target up to 1 trillion.')
           }
         />
+        {source === 'calculator' &&
+          (settings.expectedReturn !== null || settings.target !== null) && (
+            <button
+              className="p-action"
+              onClick={() => update({ expectedReturn: null, target: null })}
+            >
+              {t('Use calculator assumptions')}
+            </button>
+          )}
         <div className="p-row">
           <label className="p-field">
-            {t('Paths', 'Διαδρομές')}
+            {t('Paths')}
             <select
               value={settings.paths}
               onChange={(e) => update({ paths: Number(e.target.value) })}
@@ -369,17 +412,14 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
             </select>
           </label>
           <Field
-            label={t('Random seed', 'Αρχική τιμή γεννήτριας')}
+            label={t('Random seed')}
             integer
             value={settings.seed}
             onChange={(seed) => update({ seed })}
             error={
               riskRange.seed(settings.seed)
                 ? undefined
-                : t(
-                    'Enter an integer from 1 to 2,147,483,646.',
-                    'Εισαγάγετε ακέραιο από 1 έως 2.147.483.646.',
-                  )
+                : t('Enter an integer from 1 to 2,147,483,646.')
             }
           />
         </div>
@@ -392,35 +432,29 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
           }
         >
           <Shuffle aria-hidden="true" size={16} />
-          {t('Run with next seed', 'Εκτέλεση με επόμενη τιμή')}
+          {t('Run with next seed')}
         </button>
-        <p className="p-sub">
-          {t(
-            'Each run with the same seed reproduces the same sample.',
-            'Η ίδια αρχική τιμή αναπαράγει το ίδιο δείγμα σε κάθε εκτέλεση.',
-          )}
-        </p>
+        <p className="p-sub">{t('Each run with the same seed reproduces the same sample.')}</p>
         <details className="risk-model">
           <summary>
-            {t('How to read the results', 'Ερμηνεία αποτελεσμάτων')}
+            {t('How to read the results')}
             <ChevronDown aria-hidden="true" size={17} />
           </summary>
-          <p className="p-sub">
-            {t(
-              'The starting return follows the plan’s gross APY. The target follows the plan goal or defaults to 400,000. Editing either field overrides that link until reset.',
-              'Η αρχική απόδοση ακολουθεί την ετήσια απόδοση (APY) πριν από χρεώσεις. Ο στόχος ακολουθεί το πλάνο ή ορίζεται σε 400.000. Η επεξεργασία αποσυνδέει το πεδίο έως την επαναφορά.',
-            )}
-          </p>
+          {source === 'calculator' && (
+            <p className="p-sub">
+              {t(
+                'The starting return follows the plan’s gross APY. The target follows the plan goal or defaults to 400,000. Editing either field overrides that link until reset.',
+              )}
+            </p>
+          )}
           <p className="p-sub">
             {t(
               'Independent normal monthly log returns produce lognormal growth factors. Volatility is the annual standard deviation of log returns. The expected return is the arithmetic mean annual return before fees.',
-              'Οι ανεξάρτητες κανονικές μηνιαίες λογαριθμικές αποδόσεις δίνουν λογαριθμοκανονικούς συντελεστές αύξησης. Η μεταβλητότητα είναι η ετήσια τυπική απόκλιση των λογαριθμικών αποδόσεων. Η αναμενόμενη απόδοση είναι ο αριθμητικός μέσος της ετήσιας απόδοσης πριν από χρεώσεις.',
             )}
           </p>
           <p className="p-sub">
             {t(
               'The target is checked at the start and each month-end. Depletion includes a fully paid withdrawal that emptied the account. The model omits market regimes and extreme events beyond its assumed distribution.',
-              'Ο στόχος ελέγχεται στην αρχή και στο τέλος κάθε μήνα. Η εξάντληση περιλαμβάνει και πλήρη ανάληψη που μηδένισε τον λογαριασμό. Το μοντέλο παραλείπει αλλαγές καθεστώτος αγοράς και ακραία γεγονότα πέρα από την κατανομή του.',
             )}
           </p>
         </details>
@@ -429,10 +463,11 @@ export function Risk({ plan, settings, lang, currency, onChange, onReport }: Pro
         <div className="planner-wide">
           <div className="risk-grid">
             <SensitivityGrid
-              grid={result.sensitivity}
               currency={currency}
-              lang={lang}
-              months={months}
+              settings={settings}
+              baseJob={job}
+              sources={sources}
+              change={update}
             />
             <StressTable cases={result.cases} currency={currency} lang={lang} months={months} />
           </div>

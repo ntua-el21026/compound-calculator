@@ -1,4 +1,6 @@
-import { t } from '../locale'
+import { decimalMark } from '../numbers'
+import { thresholdMoney, goalGap, percentLabel } from '../format'
+import { t, localeTag } from '../locale'
 import '../report.css'
 import { TriangleAlert } from 'lucide-react'
 import { duration, money, percent, planName, type Currency, type Mode } from '../format'
@@ -26,18 +28,14 @@ function EarningsShare({ final }: Pick<Projection, 'final'>) {
   const share = (earnings / closing) * 100
   const raw =
     share > 0 && share < 0.05 ? '<0.1' : share < 100 && share >= 99.95 ? '>99.9' : share.toFixed(1)
-  const display = raw.replace('.', t('.', ','))
+  const display = raw.replace(/[0-9.]+/, (v) =>
+    Number(v).toLocaleString(localeTag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+  )
   return (
     <div
       className="earnings-share"
       role="img"
-      aria-label={
-        display +
-        t(
-          '% of the projected balance comes from net earnings',
-          '% του υπολοίπου προέρχεται από κέρδη',
-        )
-      }
+      aria-label={display + t('% of the projected balance comes from net earnings')}
     >
       <svg viewBox="0 0 120 120" aria-hidden="true">
         <g transform="rotate(-90 60 60)" fill="none">
@@ -54,8 +52,8 @@ function EarningsShare({ final }: Pick<Projection, 'final'>) {
           <path d={divisions} stroke="var(--surface)" opacity=".8" strokeWidth="1.25" />
         </g>
       </svg>
-      <span>{display}%</span>
-      <small>{t('earnings', 'κέρδη')}</small>
+      <span>{percentLabel(display)}</span>
+      <small>{t('earnings')}</small>
     </div>
   )
 }
@@ -70,22 +68,21 @@ function Metrics({
   const fmt = (n: number) => money(n, currency)
   const value = fmt(f.closing)
   const gap = p.goalShortfall
-  const gapLabel =
-    gap && fmt(gap) === fmt(0) ? '<' + fmt(currency === 'JPY' ? 1 : 0.01) : fmt(gap ?? 0)
-  const [whole, cents] = value.split(t('.', ','))
+  const gapLabel = gap && plan.goal ? goalGap(plan.goal, f.closing, currency, f.month) : fmt(0)
+  const [whole, cents] = value.split(decimalMark())
   const gain = f.earnings > 0 && fmt(f.earnings) !== fmt(0)
   const metrics = [
-    { label: t('Net invested', 'Καθαρό κεφάλαιο'), value: fmt(f.invested), swatch: 'invested' },
+    { label: t('Net invested'), value: fmt(f.invested), swatch: 'invested' },
     {
-      label: t('Net earnings', 'Καθαρά κέρδη'),
+      label: t('Net earnings'),
       value: (gain ? '+' : '') + fmt(f.earnings),
       swatch: 'earnings',
       negative: f.earnings < 0,
     },
     {
-      label: plan.fee ? t('Net APY', 'Καθαρό APY') : t('Effective APY', 'Ετήσιο APY'),
+      label: plan.fee ? t('Net APY') : t('Effective APY'),
       value: percent(p.netApy),
-      title: t('Effective annual return after any fees', 'Ετήσια απόδοση μετά τις χρεώσεις'),
+      title: t('Effective annual return after any fees'),
     },
   ]
   return (
@@ -93,11 +90,9 @@ function Metrics({
       <div className="summary-strip">
         <div className="total">
           <h1>
-            {selected
-              ? t(selected + ' balance', 'Υπόλοιπο · ' + selected)
-              : t('Projected balance', 'Προβλεπόμενο υπόλοιπο')}{' '}
+            {selected ? t('{plan} balance', { plan: selected }) : t('Projected balance')}{' '}
             <span>
-              {t('in', 'σε')} {duration(f.month)}
+              {t('in')} {duration(f.month)}
             </span>
           </h1>
           <div
@@ -110,7 +105,7 @@ function Metrics({
             {whole}
             {cents && (
               <span>
-                {t('.', ',')}
+                {decimalMark()}
                 {cents}
               </span>
             )}
@@ -134,25 +129,26 @@ function Metrics({
           ))}
         </dl>
       </div>
-      {(f.real !== null || plan.goal !== null) && (
+      {(plan.inflation !== null || plan.goal !== null) && (
         <div className="outcomes">
-          {f.real !== null && (
+          {plan.inflation !== null && (
             <p>
-              {t('Purchasing power today', 'Σημερινή αγοραστική δύναμη')} <b>{fmt(f.real)}</b>
+              {t('Purchasing power today')}{' '}
+              <b>{f.real === null ? t('Outside range') : fmt(f.real)}</b>
             </p>
           )}
           {plan.goal !== null && (
             <p>
               {p.goalMonth === null
-                ? t('Goal shortfall ', 'Έλλειμμα στόχου ')
+                ? t('Goal shortfall') + ' '
                 : p.goalMonth === 0
-                  ? t('Goal reached at the start', 'Ο στόχος καλύπτεται εξαρχής')
-                  : t('Goal reached after ', 'Επίτευξη στόχου μετά από ') + duration(p.goalMonth)}
+                  ? t('Goal reached at the start')
+                  : t('Goal reached after') + ' ' + duration(p.goalMonth)}
               {p.goalMonth === null && <b>{gapLabel}</b>}
               {p.goalMonth !== null && gap !== null && gap > 0 && (
                 <>
                   {' '}
-                  {t('· Ends', '· Τελική υστέρηση')} {gapLabel} {t('below target', 'από τον στόχο')}
+                  {t('· Ends')} {gapLabel} {t('below target')}
                 </>
               )}
             </p>
@@ -164,17 +160,17 @@ function Metrics({
           <TriangleAlert size={18} />
           <div>
             <strong>
-              {t('Balance depleted', 'Εξάντληση υπολοίπου')}{' '}
+              {t('Balance depleted')}{' '}
               {p.depletionYears === 0
-                ? t('at the start', 'στην αρχή')
+                ? t('at the start')
                 : Number.isInteger(12 * p.depletionYears)
-                  ? t('after ', 'μετά από ') + duration(12 * p.depletionYears)
-                  : t('in month ', 'τον μήνα ') + Math.ceil(p.depletionYears * 12)}
+                  ? t('after') + ' ' + duration(12 * p.depletionYears)
+                  : t('in month') + ' ' + Math.ceil(p.depletionYears * 12)}
               .
             </strong>{' '}
-            {t('Requested', 'Ζητήθηκαν')} {fmt(f.totalRequested)}
-            {t(', paid', ', καταβλήθηκαν')} {fmt(f.totalWithdrawals)}
-            {t('. Withdrawal shortfall', '. Έλλειμμα αναλήψεων')} {fmt(f.totalShortfall)}.
+            {t('Requested')} {fmt(f.totalRequested)}
+            {t(', paid')} {fmt(f.totalWithdrawals)}
+            {t('. Withdrawal shortfall')} {thresholdMoney(f.totalShortfall, currency)}.
           </div>
         </div>
       )}
@@ -193,32 +189,30 @@ interface ResultsProps {
 export function Results({ projections, plan, active, currency, mode, onMode }: ResultsProps) {
   const p = projections[active]
   return (
-    <section className="results" aria-label={t('Projection', 'Προβολή')}>
+    <section className="results" aria-label={t('Projection')}>
       <p className="print-assumptions">
-        {t('Initial investment', 'Αρχικό κεφάλαιο')} {money(plan.initial, currency)} · {plan.rate}%{' '}
+        {t('Initial investment')} {money(plan.initial, currency)} · {plan.rate}%{' '}
         {plan.convention === 'apr'
           ? 'APR · ' +
             (plan.compound === 'continuous'
-              ? t('Continuous', 'Συνεχής')
-              : plan.compound + t(' periods per year', ' περίοδοι ανά έτος'))
+              ? t('Continuous')
+              : plan.compound + ' ' + t('periods per year'))
           : plan.convention === 'apy'
             ? 'APY'
-            : t('effective monthly return', 'μηνιαία απόδοση')}{' '}
-        {t('· Annual fee', '· Ετήσια χρέωση')} {plan.fee}%{' '}
-        {plan.inflation !== null ? t('· Inflation ', '· Πληθωρισμός ') + plan.inflation + '%' : ''}{' '}
-        {plan.goal !== null ? t('· Goal ', '· Στόχος ') + money(plan.goal, currency) : ''}
+            : t('effective monthly return')}{' '}
+        {t('· Annual fee')} {plan.fee}%{' '}
+        {plan.inflation !== null ? t('· Inflation') + ' ' + plan.inflation + '%' : ''}{' '}
+        {plan.goal !== null ? t('· Goal') + ' ' + money(plan.goal, currency) : ''}
         {(['deposit', 'withdrawal'] as const).map((kind) => {
           const flow = plan[kind]
           return (
             flow && (
               <span key={kind}>
                 <br />
-                {kind === 'deposit'
-                  ? t('Deposits', 'Καταθέσεις')
-                  : t('Withdrawals', 'Αναλήψεις')}{' '}
-                {money(flow.amount, currency)} × {flow.frequency} {t('per year,', 'ανά έτος,')}{' '}
-                {flow.timing === 'begin' ? t('beginning', 'αρχή') : t('end', 'τέλος')}{' '}
-                {t('of period, annual change', 'περιόδου, ετήσια μεταβολή')}{' '}
+                {kind === 'deposit' ? t('Deposits') : t('Withdrawals')}{' '}
+                {money(flow.amount, currency)} × {flow.frequency} {t('per year,')}{' '}
+                {flow.timing === 'begin' ? t('beginning') : t('end')}{' '}
+                {t('of period, annual change')}{' '}
                 {flow.adjustment === 'fixed' ? money(flow.change, currency) : flow.change + '%'}
               </span>
             )
@@ -247,13 +241,13 @@ export function Composition({ plan, projection: p, currency }: SummaryProps) {
   const f = p.final
   const pieces = f.totalWithdrawals
     ? ([
-        [t('Net invested', 'Καθαρό κεφάλαιο'), f.invested],
-        [t('Net earnings', 'Καθαρά κέρδη'), f.earnings],
+        [t('Net invested'), f.invested],
+        [t('Net earnings'), f.earnings],
       ] as const)
     : ([
-        [t('Initial investment', 'Αρχικό κεφάλαιο'), plan.initial],
-        [t('Deposits', 'Καταθέσεις'), f.totalDeposits],
-        [t('Net earnings', 'Καθαρά κέρδη'), f.earnings],
+        [t('Initial investment'), plan.initial],
+        [t('Deposits'), f.totalDeposits],
+        [t('Net earnings'), f.earnings],
       ] as const)
   const valid = f.closing > 0 && pieces.every(([, value]) => value >= 0)
   const fmt = (n: number) => money(n, currency)
@@ -261,19 +255,13 @@ export function Composition({ plan, projection: p, currency }: SummaryProps) {
     p.doublingYears === null
       ? '—'
       : p.doublingYears < 0.01
-        ? t('< 0.01 years', '< 0,01 έτη')
-        : p.doublingYears.toLocaleString(t('en-US', 'el-GR'), { maximumFractionDigits: 2 }) +
-          t(' years', ' έτη')
+        ? t('< 0.01 years')
+        : p.doublingYears.toLocaleString(localeTag(), { maximumFractionDigits: 2 }) +
+          ' ' +
+          t('years')
   return (
-    <section
-      className="composition"
-      aria-label={t('Portfolio composition', 'Σύνθεση χαρτοφυλακίου')}
-    >
-      <h2>
-        {valid
-          ? t('Portfolio composition', 'Σύνθεση χαρτοφυλακίου')
-          : t('Balance reconciliation', 'Ανάλυση υπολοίπου')}
-      </h2>
+    <section className="composition" aria-label={t('Portfolio composition')}>
+      <h2>{valid ? t('Portfolio composition') : t('Balance reconciliation')}</h2>
       {valid && (
         <>
           <div className="bar" aria-hidden="true">
@@ -304,36 +292,36 @@ export function Composition({ plan, projection: p, currency }: SummaryProps) {
         {(!valid || !!f.totalWithdrawals) && (
           <>
             <div>
-              <dt>{t('Initial investment', 'Αρχικό κεφάλαιο')}</dt>
+              <dt>{t('Initial investment')}</dt>
               <dd>{fmt(plan.initial)}</dd>
             </div>
             <div>
-              <dt>{t('Deposits', 'Καταθέσεις')}</dt>
+              <dt>{t('Deposits')}</dt>
               <dd>{fmt(f.totalDeposits)}</dd>
             </div>
           </>
         )}
         <div>
-          <dt>{t('Withdrawals paid', 'Αναλήψεις που καλύφθηκαν')}</dt>
+          <dt>{t('Withdrawals paid')}</dt>
           <dd>{fmt(f.totalWithdrawals)}</dd>
         </div>
         <div>
-          <dt>{t('Gross earnings', 'Μικτά κέρδη')}</dt>
+          <dt>{t('Gross earnings')}</dt>
           <dd>{fmt(f.totalGross)}</dd>
         </div>
         <div>
-          <dt>{t('Management fees', 'Χρεώσεις διαχείρισης')}</dt>
+          <dt>{t('Management fees')}</dt>
           <dd>{fmt(f.totalFees)}</dd>
         </div>
         {!!plan.fee && (
           <div>
-            <dt>{t('Gross APY', 'Μικτό APY')}</dt>
+            <dt>{t('Gross APY')}</dt>
             <dd>{percent(p.apy)}</dd>
           </div>
         )}
         {p.doublingYears !== null && (
           <div>
-            <dt>{t('Time to double after fees', 'Χρόνος διπλασιασμού μετά τις χρεώσεις')}</dt>
+            <dt>{t('Time to double after fees')}</dt>
             <dd>{doubling}</dd>
           </div>
         )}
@@ -353,28 +341,28 @@ export function Comparison({
 }) {
   return (
     <section className="comparison">
-      <h2>{t('Plan comparison', 'Σύγκριση πλάνων')}</h2>
+      <h2>{t('Plan comparison')}</h2>
       <div className="compare-grid">
         {projections.map((p, i) => (
           <div key={i}>
             <h3 style={{ color: `var(--plan-${i})` }}>{planName(i)}</h3>
             <dl>
               {[
-                [t('Final balance', 'Τελικό υπόλοιπο'), money(p.final.closing, currency)],
-                [t('Duration', 'Διάρκεια'), duration(p.final.month)],
-                [t('Net annual return', 'Καθαρή ετήσια απόδοση'), percent(p.netApy)],
-                [t('Net invested', 'Καθαρό κεφάλαιο'), money(p.final.invested, currency)],
-                [t('Net earnings', 'Καθαρά κέρδη'), money(p.final.earnings, currency)],
+                [t('Final balance'), money(p.final.closing, currency)],
+                [t('Duration'), duration(p.final.month)],
+                [t('Net annual return'), percent(p.netApy)],
+                [t('Net invested'), money(p.final.invested, currency)],
+                [t('Net earnings'), money(p.final.earnings, currency)],
                 ...(plans[i].inflation === null
                   ? []
-                  : [[t('Purchasing power', 'Αγοραστική δύναμη'), money(p.final.real!, currency)]]),
-                ...(p.final.totalShortfall
-                  ? [
+                  : [
                       [
-                        t('Withdrawal shortfall', 'Έλλειμμα αναλήψεων'),
-                        money(p.final.totalShortfall, currency),
+                        t('Purchasing power'),
+                        p.final.real === null ? t('Outside range') : money(p.final.real, currency),
                       ],
-                    ]
+                    ]),
+                ...(p.final.totalShortfall
+                  ? [[t('Withdrawal shortfall'), thresholdMoney(p.final.totalShortfall, currency)]]
                   : []),
               ].map(([label, v]) => (
                 <div key={label}>

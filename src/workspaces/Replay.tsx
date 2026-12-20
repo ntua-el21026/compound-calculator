@@ -1,43 +1,49 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { Plan } from '../finance'
 import { t } from '../locale'
 import { money, percent, type Currency } from '../format'
 import { readMarket, replay } from '../planning/history'
+import type { RiskSettings, RiskSources } from '../planning/risk'
+import { compileSource, riskMonths } from '../planning/riskSource'
 import { csvReport, download } from '../reports'
 
-export default function Replay({ plan, currency }: { plan: Plan; currency: Currency }) {
+export default function Replay({
+  plan,
+  currency,
+  settings,
+  timeline,
+  retirement,
+}: { plan: Plan; currency: Currency; settings: RiskSettings } & RiskSources) {
   const [market, setMarket] = useState<ReturnType<typeof readMarket> | null>(null)
   const [first, choose] = useState(0)
   const [invalid, fail] = useState(false)
-  const count = plan.years + Number(plan.months > 0)
+  const count = Math.ceil(riskMonths(plan, settings, { timeline, retirement }) / 12)
   const windows = market ? market.series.length - count + 1 : 0
-  let result
-  if (market && windows > 0 && count) {
+  const result = useMemo(() => {
+    if (!market || windows <= 0 || !count) return null
+    const offset = first - market.start
+    if (offset < 0 || offset >= windows) return null
     try {
-      result = replay(plan, market, first)
+      if ((settings.source ?? 'calculator') === 'calculator') return replay(plan, market, first)
+      const rates = market.series.slice(offset, offset + count)
+      const run = compileSource(plan, settings, { timeline, retirement }).run
+      return { ...run((i) => Math.log1p(rates[Math.floor(i / 12)] / 100)), rates }
     } catch {
-      result = null
+      return null
     }
-  }
-  const columns = [
-    t('Year', 'Έτος'),
-    t('Market return (%)', 'Απόδοση αγοράς (%)'),
-    t('Closing balance', 'Υπόλοιπο') + ' (' + currency + ')',
-  ]
+  }, [market, windows, count, first, plan, settings, timeline, retirement])
+  const columns = [t('Year'), t('Market return (%)'), t('Closing balance') + ' (' + currency + ')']
   const rows = result?.rates.map((rate, i) => [first + i, rate, result.closes[i + 1]]) ?? []
   return (
     <details className="replay">
       <summary>
         <ChevronDown size={18} />
-        {t('Historical market replay', 'Ιστορική προσομοίωση αγοράς')}
+        {t('Historical market replay')}
       </summary>
       <div className="p-section">
         <p>
-          {t(
-            'Replay US equity returns with this plan’s cash flows and fees. Download the ',
-            'Δοκιμάστε τις ροές και τις χρεώσεις με ιστορικές αποδόσεις αμερικανικών μετοχών. Κατεβάστε το ',
-          )}
+          {t('Replay US equity returns with this plan’s cash flows and fees. Download the') + ' '}
           <a
             href="https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip"
             rel="noreferrer"
@@ -45,13 +51,13 @@ export default function Replay({ plan, currency }: { plan: Plan; currency: Curre
           >
             Fama/French 3 Factors (ZIP)
           </a>
-          {t(
-            ' file, extract it, and select the CSV here. The data stays in this tab until you leave Risk Analysis.',
-            ' και επιλέξτε το αποσυμπιεσμένο CSV. Τα δεδομένα παραμένουν τοπικά έως την έξοδο από την ανάλυση κινδύνου.',
-          )}
+          {' ' +
+            t(
+              'file, extract it, and select the CSV here. The data stays in this tab until you leave Risk Analysis.',
+            )}
         </p>
         <label className="p-field">
-          {t('Annual factors CSV', 'Ετήσιοι παράγοντες CSV')}
+          {t('Annual factors CSV')}
           <input
             type="file"
             accept=".csv,text/csv"
@@ -74,25 +80,22 @@ export default function Replay({ plan, currency }: { plan: Plan; currency: Curre
         </label>
         {invalid && (
           <p role="alert" className="p-error">
-            {t(
-              'Use the original US three-factor CSV with consecutive annual observations.',
-              'Χρησιμοποιήστε το αρχικό CSV με συνεχόμενες ετήσιες παρατηρήσεις.',
-            )}
+            {t('Use the original US three-factor CSV with consecutive annual observations.')}
           </p>
         )}
         {market &&
           (!count || windows <= 0 ? (
-            <p className="p-error">
-              {t(
-                'Choose a nonzero duration within the sample.',
-                'Ορίστε θετική διάρκεια εντός του δείγματος.',
-              )}
-            </p>
+            <p className="p-error">{t('Choose a nonzero duration within the sample.')}</p>
           ) : (
             <>
               <label className="p-field">
-                {t('Starting year', 'Έτος έναρξης')}
+                {t('Starting year')}
                 <select value={first} onChange={(e) => choose(+e.target.value)}>
+                  {!result && first >= market.start + windows && (
+                    <option value={first} disabled>
+                      {t('Outside model limits')}
+                    </option>
+                  )}
                   {Array.from({ length: windows }, (_, i) => (
                     <option key={i}>{i + market.start}</option>
                   ))}
@@ -102,11 +105,11 @@ export default function Replay({ plan, currency }: { plan: Plan; currency: Curre
                 <>
                   <dl className="p-kpis">
                     <div>
-                      <dt>{t('Final balance', 'Τελικό υπόλοιπο')}</dt>
+                      <dt>{t('Final balance')}</dt>
                       <dd>{money(result.final, currency)}</dd>
                     </div>
                     <div>
-                      <dt>{t('Withdrawal shortfall', 'Έλλειμμα αναλήψεων')}</dt>
+                      <dt>{t('Withdrawal shortfall')}</dt>
                       <dd>{money(result.shortfall, currency)}</dd>
                     </div>
                   </dl>
@@ -114,7 +117,7 @@ export default function Replay({ plan, currency }: { plan: Plan; currency: Curre
                     className="p-table"
                     role="region"
                     tabIndex={0}
-                    aria-label={t('Annual replay', 'Ετήσια προσομοίωση')}
+                    aria-label={t('Annual replay')}
                   >
                     <table>
                       <thead>
@@ -150,23 +153,17 @@ export default function Replay({ plan, currency }: { plan: Plan; currency: Curre
                       )
                     }
                   >
-                    {t('Export replay CSV', 'Εξαγωγή προσομοίωσης CSV')}
+                    {t('Export replay CSV')}
                   </button>
                 </>
               ) : (
-                <p className="p-error">
-                  {t(
-                    'This window exceeds the numerical limits.',
-                    'Η περίοδος υπερβαίνει τα αριθμητικά όρια.',
-                  )}
-                </p>
+                <p className="p-error">{t('This window exceeds the numerical limits.')}</p>
               )}
             </>
           ))}
         <p className="p-sub">
           {t(
             'Annual Mkt−RF plus RF, spread geometrically within each year. Partial years use a fraction of the full year’s return. No exchange rate adjustment.',
-            'Ετήσια απόδοση Mkt−RF συν RF με γεωμετρική κατανομή εντός του έτους. Για μέρος του έτους εφαρμόζεται αντίστοιχο κλάσμα της απόδοσης. Χωρίς μετατροπή νομίσματος.',
           )}
         </p>
       </div>

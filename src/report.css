@@ -225,3 +225,119 @@
     font-size: 10pt;
   }
 }
+@page {
+  margin: 13mm 12mm;
+}
+@media print {
+  main:has(.print-model) > :not(.print-model) {
+    display: none !important;
+  }
+  main .print-model > .report-heading:first-of-type {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5pt 16pt;
+    break-before: auto;
+    break-after: avoid;
+  }
+  .print-model {
+    overflow-wrap: anywhere;
+    line-height: 1.34;
+    color: #102629;
+  }
+  main .print-model h3 {
+    margin: 16pt 0 7pt;
+    font: 680 12pt var(--display);
+    color: #006858;
+    break-after: avoid;
+  }
+  main .print-model dl {
+    margin: 7pt 0;
+    gap: 8pt 16pt;
+  }
+  main .print-model .report-inputs {
+    border-top: 1px solid var(--line);
+    padding-top: 7pt;
+  }
+  main .print-model .report-inputs dd,
+  main .print-model .report-inputs div:nth-child(-n + 2) dd {
+    font-size: 9pt;
+    letter-spacing: normal;
+    font-weight: 580;
+  }
+  main .print-model .print-chart {
+    margin: 12pt 0;
+  }
+  main .print-model figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4pt 12pt;
+    margin-bottom: 4pt;
+  }
+  main .print-model figcaption span {
+    display: flex;
+    align-items: center;
+    gap: 4pt;
+  }
+  main .print-model figcaption svg {
+    width: 26px;
+  }
+  main .print-model table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 8pt;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 10pt;
+  }
+  main .print-model thead {
+    display: table-header-group;
+    break-after: avoid;
+  }
+  main .print-model th {
+    vertical-align: bottom;
+    padding: 5pt 2pt;
+    color: #006858;
+    border-top: 1pt solid #006858;
+  }
+  main .print-model td {
+    padding: 2.4pt 2pt;
+  }
+  main .print-model tr > :first-child {
+    text-align: start;
+  }
+  main .print-model td:first-child {
+    font-weight: 650;
+  }
+  /* Reserve the full width for the two headline figures. Use a denser
+     assumptions grid on summary sheets to avoid an orphaned final input. */
+  body:has(.print-model[data-summary]) .top {
+    height: 32pt;
+  }
+  main .print-model[data-summary] h3 {
+    margin-top: 9pt;
+  }
+  main .print-model[data-summary] .print-chart {
+    margin-block: 8pt;
+  }
+  main .print-model[data-summary] dl {
+    padding-top: 7pt;
+    row-gap: 4pt;
+  }
+  main .print-model[data-summary] .report-inputs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 12pt;
+  }
+  main .print-model[data-summary] .report-inputs > div:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+  main .print-model[data-summary] .report-inputs > div:last-child:nth-child(3n + 2) {
+    grid-column: 2 / -1;
+  }
+  main .print-model .report-note {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: 8pt;
+    line-height: 1.4;
+  }
+}

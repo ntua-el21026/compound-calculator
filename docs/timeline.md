@@ -18,7 +18,7 @@ $$
 
 An inflation-linked amount uses the same formula with $c$ equal to the phase’s annual inflation rate. Indexing is annual. Each new phase starts with its specified nominal amounts and a new anniversary schedule. Purchasing power continues to use the original price level throughout.
 
-One-time transactions use absolute month numbers and settle at month-end. Changing phase lengths leaves transaction dates fixed. Shortening a timeline past an existing transaction requires editing or removing that transaction. The application pauses results until all transactions fall within the horizon.
+One-time transactions use absolute month numbers and settle at month-end. At a shared close, the engine sums each transaction type from smallest to largest with compensated summation. Reordering transactions cannot change a balance through a difference in floating-point addition order. Changing phase lengths leaves transaction dates fixed. Shortening a timeline past an existing transaction requires editing or removing that transaction. The application pauses results until all transactions fall within the horizon.
 
 ## Balance and purchasing power
 

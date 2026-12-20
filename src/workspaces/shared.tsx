@@ -4,7 +4,11 @@ import type { Plan } from '../finance'
 import type { Currency } from '../format'
 import type { Language } from '../locale'
 
+export type ReportMode = 'summary' | 'annual' | 'monthly'
 export interface Report {
+  assumptions?: [string, string | number][]
+  annualRows?: (string | number)[][]
+  monthlyRows?: (string | number)[][]
   title: string
   summary: [string, string | number][]
   /** Numeric balance columns to plot against elapsed months on the print cover. */

@@ -1,7 +1,7 @@
 {
   "name": "compound-calculator",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.1.0",
   "type": "module",
   "engines": {
     "node": "24.x || 26.x"
@@ -19,6 +19,8 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
+    "@fontsource-variable/noto-sans-arabic": "5.3.1",
+    "@fontsource-variable/noto-sans-devanagari": "5.3.2",
     "fflate": "0.8.4",
     "lucide-react": "1.91.0",
     "react": "19.3.1",

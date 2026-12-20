@@ -59,7 +59,7 @@
   gap: 6px;
 }
 .risk-legend span:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-weight: 650;
 }
 .risk-legend span:not(:last-child)::before {
@@ -396,5 +396,68 @@
   }
   .risk-cross span {
     background: CanvasText;
+  }
+}
+.risk-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+.risk-source .p-action {
+  padding: 8px;
+}
+.risk-grid-wait {
+  min-height: 290px;
+  color: var(--muted);
+}
+.risk-chart .period-switch {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.risk-chart .period-switch button {
+  white-space: normal;
+  height: auto;
+}
+.risk-map th,
+.risk-map label span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.risk-map th:first-child {
+  white-space: normal;
+  text-align: start;
+}
+.risk-map-wrap {
+  min-height: 255px;
+}
+.risk-grid > .risk-section:last-child .risk-difference {
+  margin-top: 0;
+}
+.risk-section .p-row {
+  align-items: end;
+}
+.risk-section select {
+  text-overflow: ellipsis;
+}
+.risk-section :is(th, td) bdi {
+  unicode-bidi: isolate;
+}
+.risk-section .p-field {
+  max-width: 100%;
+}
+[dir='rtl'] .risk-detail button svg {
+  transform: rotate(180deg);
+}
+@media (max-width: 500px) {
+  .risk-section .p-row,
+  .risk-source {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .risk-map th:first-child {
+    width: 43px;
+  }
+  .risk-map td {
+    letter-spacing: -0.035em;
   }
 }

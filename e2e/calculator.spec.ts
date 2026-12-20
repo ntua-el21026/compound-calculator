@@ -1,3 +1,4 @@
+import { changeCurrency } from './preferences'
 import { readFile } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
@@ -95,7 +96,7 @@ test('recalculates immediately and preserves amount, currency and theme through 
   await initial.fill('20000')
   await expect(initial).toBeFocused()
   await expect(balance(page)).toHaveText('€519,544.21')
-  await field(page, 'Currency').selectOption('USD')
+  await changeCurrency(page, 'USD')
   await expect(balance(page)).toHaveText('$519,544.21')
   await button(page, 'Switch to dark mode').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -104,7 +105,7 @@ test('recalculates immediately and preserves amount, currency and theme through 
   await expect(balance(page)).toHaveText('$519,544.21')
   await button(page, 'Switch to light mode').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await field(page, 'Currency').selectOption('EUR')
+  await changeCurrency(page, 'EUR')
   await button(page, 'Reset').click()
   await expect(balance(page)).toHaveText(defaultBalance)
 })
@@ -203,8 +204,8 @@ test('reports consistent goals at decimal payment boundaries', async ({ page }) 
   await expect(page.locator('.outcomes')).toHaveText('Goal reached after 1 year')
   await field(page, 'Target value').fill('1207.21')
   await expect(page.locator('.outcomes')).toHaveText('Goal shortfall €0.01')
-  await field(page, 'Currency').selectOption('JPY')
-  await expect(page.locator('.outcomes')).toHaveText('Goal shortfall <¥1')
+  await changeCurrency(page, 'JPY')
+  await expect(page.locator('.outcomes')).toHaveText('Goal shortfall ¥1')
 })
 
 test('compares and restores independently editable plans', async ({ page }) => {
@@ -282,6 +283,9 @@ test('copies a summary and restores a shared plan independently of browser stora
   await page.evaluate(() => localStorage.clear())
   await leaveCalculator(page)
   await page.goto(url.href)
+  await expect(page.getByText('Shared preview')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('compound:v1'))).toBeNull()
+  await button(page, 'Replace current plan').click()
   await expect(balance(page)).toHaveText('€433,662.94')
   // A restored document starts its own requests. The stylesheet can also
   // load resources outside document.images after the first balance appears.
@@ -629,7 +633,6 @@ test('custom compounding, continuous growth, escalation and undo work together',
 test('prints all reporting rows and fits the chart before the next resize callback', async ({
   page,
 }) => {
-  await page.emulateMedia({ media: 'print' })
   const result = await page.evaluate(() => {
     // Print pagination can change the containing box without allowing an
     // intervening ResizeObserver callback. Measure in the same frame.
@@ -653,6 +656,30 @@ test('prints all reporting rows and fits the chart before the next resize callba
   const closes = page.locator('.breakdown-print [data-column="closing"]')
   await expect(closes).toHaveCount(26)
   await expect(closes.last()).toHaveText(defaultBalance)
+  await page.emulateMedia({ media: 'print' })
+  const printSheet = page.locator('.print-model')
+  await expect(printSheet).toBeVisible()
+  await expect(page.locator('.workspace')).toBeHidden()
+  const printedCloses = printSheet.locator('td[data-index="10"]')
+  await expect(printedCloses).toHaveCount(26)
+  expect(Number((await printedCloses.last().innerText()).replaceAll(',', ''))).toBeCloseTo(
+    462290.0286045664,
+    5,
+  )
+  await expect(printSheet.locator('.report-results')).toContainText(defaultBalance)
+  const chartFits = await printSheet.locator('.print-chart > svg').evaluate((svg) => {
+    const area = svg.getBoundingClientRect()
+    return Array.from(svg.querySelectorAll('text,polyline')).every((el) => {
+      const r = el.getBoundingClientRect()
+      return (
+        r.left >= area.left - 1 &&
+        r.right <= area.right + 1 &&
+        r.top >= area.top - 1 &&
+        r.bottom <= area.bottom + 1
+      )
+    })
+  })
+  expect(chartFits).toBe(true)
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
   await expect(closes).toHaveCount(0)
 })

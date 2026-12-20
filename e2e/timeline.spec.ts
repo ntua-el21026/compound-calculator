@@ -1,3 +1,4 @@
+import { changeLanguage } from './preferences'
 import { readFile } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -79,7 +80,7 @@ test('inspects exact boundaries and transaction months with the keyboard, pointe
 
 test('keeps the timeline readable in Greek at narrow widths and in dark mode', async ({ page }) => {
   await button(page, 'Switch to dark mode').click()
-  await page.getByRole('button', { name: /Ελληνικά/ }).click()
+  await changeLanguage(page, 'el')
   await expect(page.getByRole('heading', { name: 'Χρονοδιάγραμμα', exact: true })).toBeVisible()
   await expect(page.getByRole('slider', { name: 'Εξέταση ανά μήνα' })).toHaveAttribute(
     'aria-valuetext',

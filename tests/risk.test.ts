@@ -176,10 +176,10 @@ describe('simulation and sensitivity', () => {
       const plan = { ...lump, years: Math.floor(months / 12), months: months % 12 }
       const result = simulate(plan, { ...options, volatility: 0, expectedReturn: 4 })
       const grid = result.sensitivity
-      expect(grid.months).toContain(months)
-      expect(new Set(grid.months).size).toBe(5)
-      grid.months.forEach((m, j) =>
-        grid.returns.forEach((rate, i) => {
+      expect(grid.x).toContain(months)
+      expect(new Set(grid.x).size).toBe(5)
+      grid.x.forEach((m, j) =>
+        grid.y.forEach((rate, i) => {
           expect(m >= 0 && m <= 1200).toBe(true)
           const value = 10_000 * (1 + rate / 100) ** (m / 12)
           expect(Math.abs(grid.cells[i][j]!.final / value - 1)).toBeLessThan(1e-12)

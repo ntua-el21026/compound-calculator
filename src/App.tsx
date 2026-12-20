@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, useRef, useCallback, lazy, Suspense } from 'react'
-import { t, language, languageKey, errorText } from './locale'
+import { t, activate, language, languageKey, errorText } from './locale'
 import { empty, draftKey, validModels, type Session, type Tab, type initialState } from './library'
 import { Navigation, tabLabel } from './components/Navigation'
 import { Library } from './components/Library'
-import type { Report } from './workspaces/shared'
+import { prepareReport, calculatorReport } from './reports'
+import type { Report, ReportMode } from './workspaces/shared'
 import { PrintReport } from './components/PrintReport'
-import { Plus, Trash2, X } from 'lucide-react'
+import { Plus, Trash2, X, ChartNoAxesCombined, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { defaults, project, save, storageKey, themeKey, type Settings } from './state'
 import type { Plan } from './finance'
 import { money, planName, type Mode } from './format'
@@ -33,7 +34,8 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   const [data, update] = useState(start.data)
   const { tab, calculator: settings, models } = data
   const [lang, changeLang] = useState(language)
-  const [includeRows, setIncludeRows] = useState(true)
+  const [reportMode, setReportMode] = useState<ReportMode>('annual')
+  const [preview, setPreview] = useState(start.previous)
   const [library, setLibrary] = useState(false)
   const [output, publish] = useState<{ data: Session; lang: string; report: Report | null } | null>(
     null,
@@ -45,7 +47,7 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   const report = output?.data === data && output.lang === lang ? output.report : null
   const basic = tab === 'calculator'
   const [theme, setTheme] = useState(start.theme)
-  const [notice, setNotice] = useState({ text: start.message, undo: start.previous })
+  const [notice, setNotice] = useState({ text: start.message, undo: null as Session | null })
   const [revision, bump] = useState(0)
   const { active, plans, currency, mode } = settings
   const plan = plans[active]
@@ -63,6 +65,11 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   const valid = projections.length === plans.length
   const ready = valid && validModels(models)
   const errors = results[active].errors
+  const printable = useMemo(() => {
+    if (!ready) return null
+    const source = basic ? calculatorReport(projections[active], currency, 'monthly') : report
+    return source ? prepareReport(source, data, reportMode) : null
+  }, [active, basic, currency, data, projections, ready, report, reportMode])
 
   const workspace = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -94,12 +101,7 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
     if (!save(themeKey, next))
-      notify(
-        t(
-          'Browser storage is unavailable. Changes last until reload.',
-          'Η αποθήκευση δεν είναι διαθέσιμη. Οι αλλαγές ισχύουν μέχρι την ανανέωση.',
-        ),
-      )
+      notify(t('Browser storage is unavailable. Changes last until reload.'))
   }
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -109,23 +111,18 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   }, [theme])
   useEffect(() => {
     if (
+      !preview &&
       ready &&
       (!save(storageKey, JSON.stringify(settings)) ||
         !save(draftKey, JSON.stringify({ version: 2, tab, models })))
     ) {
       const id = setTimeout(
-        () =>
-          notify(
-            t(
-              'Storage is unavailable. Copy a link to keep this plan.',
-              'Η αποθήκευση δεν είναι διαθέσιμη. Αντιγράψτε έναν σύνδεσμο για να κρατήσετε το πλάνο.',
-            ),
-          ),
+        () => notify(t('Storage is unavailable. Copy a link to keep this plan.')),
         100,
       )
       return () => clearTimeout(id)
     }
-  }, [settings, ready, tab, models])
+  }, [settings, ready, tab, models, preview])
   useEffect(() => {
     if (!notice.text) return
     const id = setTimeout(() => setNotice({ text: '', undo: null }), notice.undo ? 12000 : 3800)
@@ -144,19 +141,19 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
   function remove() {
     set({ plans: plans.filter((_, i) => i !== active), active: 0 })
     bump((n) => n + 1)
-    notify(planName(active) + t(' removed.', ' διαγράφηκε.'), data)
+    notify(planName(active) + ' ' + t('removed.'), data)
   }
   function reset() {
-    set(defaults)
+    set({ ...defaults, currency })
     bump((n) => n + 1)
-    notify(t('Calculator reset.', 'Έγινε επαναφορά.'), data)
+    notify(t('Calculator reset.'), data)
   }
   function onMode(mode: Mode) {
     set({ mode })
   }
   function navigate(next: Tab) {
     if (!ready) {
-      notify(t('Correct the highlighted fields first.', 'Διορθώστε πρώτα τα πεδία με σφάλματα.'))
+      notify(t('Correct the highlighted fields first.'))
       return
     }
     update({ ...data, tab: next })
@@ -180,43 +177,83 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
           tab: 'calculator',
           calculator: { ...settings, plans: plans.map((p, i) => (i === active ? applied : p)) },
         },
-        t('Applied to calculator.', 'Εφαρμόστηκε στον υπολογιστή.'),
+        t('Applied to calculator.'),
       ),
   }
   return (
     <>
       <a className="skip" href={basic ? '#plan' : '#parameters'}>
-        {t('Skip to investment plan', 'Μετάβαση στις ρυθμίσεις')}
+        {t('Skip to investment plan')}
       </a>
       <Header
         data={data}
         report={report}
-        onLanguage={() => {
-          const next = lang === 'en' ? 'el' : 'en'
-          document.documentElement.lang = next
-          changeLang(next)
-          save(languageKey, next)
+        onLanguage={async (next) => {
+          try {
+            if (await activate(next)) {
+              changeLang(next)
+              notify('')
+              save(languageKey, next)
+            }
+          } catch {
+            notify(t('Language unavailable. Reload to try again.'))
+          }
         }}
+        printable={printable}
+        reportMode={reportMode}
+        setReportMode={setReportMode}
         onLibrary={() => setLibrary(true)}
-        includeRows={includeRows}
-        setIncludeRows={setIncludeRows}
         onCompare={add}
         projections={ready && (basic || report) ? projections : []}
         dark={theme === 'dark'}
         onTheme={changeTheme}
         onCurrency={(currency) => {
           set({ currency })
-          notify(
-            t(
-              'Display currency changed. No exchange rate applied.',
-              'Το νόμισμα άλλαξε χωρίς μετατροπή ποσών.',
-            ),
-          )
+          notify(t('Display currency changed. No exchange rate applied.'))
         }}
         notify={notify}
       />
+      {preview && (
+        <aside className="preview-notice shell">
+          <div>
+            <strong>{t('Shared preview')}</strong>
+            <span>{t('Your draft is unchanged.')}</span>
+          </div>
+          <button className="p-primary" disabled={!ready} onClick={() => setLibrary(true)}>
+            {t('Save a copy')}
+          </button>
+          <button
+            className="p-action"
+            disabled={!ready}
+            onClick={() => {
+              setPreview(null)
+              notify(t('Saved'), preview)
+            }}
+          >
+            {t('Replace current plan')}
+          </button>
+          <button
+            onClick={() => {
+              update(preview)
+              setPreview(null)
+              bump((n) => n + 1)
+              notify(t('Previous settings restored.'))
+            }}
+          >
+            {t('Return to draft')}
+          </button>
+        </aside>
+      )}
       <Navigation current={tab} onTab={navigate} />
-      {library && <Library data={data} ready={ready} close={() => setLibrary(false)} load={load} />}
+      {library && (
+        <Library
+          preview={!!preview}
+          data={data}
+          ready={ready}
+          close={() => setLibrary(false)}
+          load={load}
+        />
+      )}
       <main className="shell">
         {!basic && (
           <>
@@ -225,6 +262,8 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
               <div>
                 <button
                   className="edit-jump"
+                  aria-label={t('Edit inputs')}
+                  title={t('Edit inputs')}
                   onClick={() => {
                     const e = document.getElementById('parameters')
                     e?.scrollIntoView()
@@ -233,21 +272,25 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
                     })
                   }}
                 >
-                  {t('Edit inputs', 'Ρυθμίσεις')}
+                  <SlidersHorizontal size={17} aria-hidden="true" />
+                  <span>{t('Edit inputs')}</span>
                 </button>
                 <button
+                  aria-label={t('Reset')}
+                  title={t('Reset')}
                   onClick={() =>
                     load(
                       { ...data, models: { ...models, [tab]: empty.models[tab] } },
-                      t('Workspace reset.', 'Επαναφορά ρυθμίσεων.'),
+                      t('Workspace reset.'),
                     )
                   }
                 >
-                  {t('Reset', 'Επαναφορά')}
+                  <RotateCcw size={17} aria-hidden="true" />
+                  <span>{t('Reset')}</span>
                 </button>
               </div>
             </div>
-            <Suspense key={revision} fallback={<p role="status">{t('Loading…', 'Φόρτωση…')}</p>}>
+            <Suspense key={revision} fallback={<p role="status">{t('Loading…')}</p>}>
               {tab === 'goals' && (
                 <Goals
                   {...common}
@@ -273,16 +316,22 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
                 <>
                   <Risk
                     {...common}
+                    timeline={models.timeline}
+                    retirement={models.retirement}
+                    onViewSource={() => navigate(models.risk.source ?? 'calculator')}
                     settings={models.risk}
                     onChange={(risk) => update({ ...data, models: { ...models, risk } })}
                   />
-                  <Replay plan={plan} currency={currency} />
+                  <Replay
+                    plan={plan}
+                    currency={currency}
+                    settings={models.risk}
+                    timeline={models.timeline}
+                    retirement={models.retirement}
+                  />
                 </>
               )}
             </Suspense>
-            {report && (
-              <PrintReport report={report} currency={currency} includeRows={includeRows} />
-            )}
           </>
         )}
         {basic && (
@@ -304,18 +353,18 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
                   {plans.length < 3 && (
                     <button className="add" onClick={add} disabled={!valid}>
                       <Plus size={16} />
-                      {t('Add plan', 'Νέο πλάνο')}
+                      {t('Add plan')}
                     </button>
                   )}
                 </div>
                 <button
                   className="remove"
-                  aria-label={t('Remove ', 'Αφαίρεση ') + planName(active)}
+                  aria-label={t('Remove') + ' ' + planName(active)}
                   onClick={remove}
                 >
                   <Trash2 size={16} />
                   <span>
-                    {t('Remove', 'Αφαίρεση')} {planName(active)}
+                    {t('Remove')} {planName(active)}
                   </span>
                 </button>
               </div>
@@ -333,22 +382,15 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
                 />
               ) : (
                 <section className="paused" role="status">
-                  <h1>{t('Projection paused', 'Η προβολή διακόπηκε')}</h1>
+                  <h1>{t('Projection paused')}</h1>
                   <p>
                     {(errors.plan && errorText(errors.plan)) ??
-                      t(
-                        'Correct the highlighted fields to resume calculation.',
-                        'Διορθώστε τα επισημασμένα πεδία για να συνεχίσετε.',
-                      )}
+                      t('Correct the highlighted fields to resume calculation.')}
                   </p>
                 </section>
               )}
               <PlanEditor
-                balance={
-                  valid
-                    ? money(projections[active].final.closing, currency)
-                    : t('Paused', 'Σε παύση')
-                }
+                balance={valid ? money(projections[active].final.closing, currency) : t('Paused')}
                 key={revision + '-' + active}
                 plan={plan}
                 currency={currency}
@@ -362,16 +404,16 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
             {valid && plans.length > 1 && (
               <Comparison plans={plans} projections={projections} currency={currency} />
             )}
-            <section className="details" aria-label={t('Details', 'Λεπτομέρειες')}>
+            <section className="details" aria-label={t('Details')}>
               {valid && plans.length > 1 && (
                 <h2 className="plan-report" style={{ color: 'var(--plan-' + active + ')' }}>
-                  {planName(active)} {t('report', '· αναφορά')}
+                  {planName(active)} {t('report')}
                 </h2>
               )}
               {valid && (
                 <Breakdown
                   projection={projections[active]}
-                  onExport={() => notify(t('CSV download started.', 'Έναρξη λήψης CSV.'))}
+                  onExport={() => notify(t('CSV download started.'))}
                   currency={currency}
                   mode={mode}
                   onMode={onMode}
@@ -384,18 +426,32 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
             </section>
           </>
         )}
+        {(tab === 'calculator' || tab === 'timeline' || tab === 'retirement') && (
+          <div className="analysis-link">
+            <button
+              className="p-action"
+              disabled={!ready}
+              onClick={() => {
+                update({
+                  ...data,
+                  tab: 'risk',
+                  models: { ...models, risk: { ...models.risk, source: tab } },
+                })
+                window.scrollTo(0, 0)
+              }}
+            >
+              <ChartNoAxesCombined size={17} />
+              {t('Analyze risk')} · {tabLabel(tab)}
+            </button>
+          </div>
+        )}
+        {printable && <PrintReport report={printable} currency={currency} />}
         <footer>
           Compound · Michail Athanasios Peppas
           <br />
           {basic
-            ? t(
-                'Projections use constant return, fee, and inflation assumptions.',
-                'Οι αποδόσεις, οι χρεώσεις και ο πληθωρισμός παραμένουν σταθερά.',
-              )
-            : t(
-                'Illustrative projections based on your assumptions.',
-                'Ενδεικτικές προβολές με βάση τις παραδοχές σας.',
-              )}
+            ? t('Projections use constant return, fee, and inflation assumptions.')
+            : t('Illustrative projections based on your assumptions.')}
         </footer>
       </main>
       <div role="status" className="notification">
@@ -407,15 +463,13 @@ export function App({ start }: { start: ReturnType<typeof initialState> }) {
                 onClick={() => {
                   update(notice.undo!)
                   bump((n) => n + 1)
-                  notify(
-                    t('Previous settings restored.', 'Έγινε επαναφορά των προηγούμενων ρυθμίσεων.'),
-                  )
+                  notify(t('Previous settings restored.'))
                 }}
               >
-                {t('Undo', 'Αναίρεση')}
+                {t('Undo')}
               </button>
             )}
-            <button aria-label={t('Dismiss', 'Κλείσιμο')} onClick={() => notify('')}>
+            <button aria-label={t('Dismiss')} onClick={() => notify('')}>
               <X size={15} />
             </button>
           </div>

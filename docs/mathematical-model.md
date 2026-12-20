@@ -187,7 +187,7 @@ $$
 B_{\mathrm{real}}(t)=\frac{B(t)}{(1+\pi)^t}.
 $$
 
-Inflation affects the purchasing-power result, not nominal cash flows or nominal balances. Negative inflation is supported. The implementation combines growth and inflation exponents before evaluation to retain a meaningful real value under severe nominal losses and deflation.
+Inflation affects the purchasing-power result, not nominal cash flows or nominal balances. Negative inflation is supported. The implementation combines growth and inflation exponents before evaluation to retain a meaningful real value under severe nominal losses and deflation. If the real projection alone exceeds the reporting limit, the interface reports purchasing power as unavailable and retains the nominal projection. The underlying calculation still rejects the out-of-range value.
 
 ### Target Balance
 
@@ -211,7 +211,7 @@ This measure excludes deposits and withdrawals. It is returned only for positive
 
 Calculations use JavaScript binary floating-point numbers without intermediate currency rounding. The implementation uses logarithmic rates, $\operatorname{log1p}$, $\operatorname{expm1}$, and Kahan compensated summation to retain small changes across long payment sequences.
 
-For large negative exponents, the closing balance is evaluated directly with the exponential function. Small floating-point tolerances resolve numerical residue at exact withdrawal and goal boundaries. These tolerances do not replace genuine monetary shortfalls.
+For large negative exponents, the closing balance is evaluated directly with the exponential function. Small floating-point tolerances resolve numerical residue at exact withdrawal and goal boundaries. The withdrawal tolerance is also capped at 0.0001 currency units to preserve a shortfall of one thousandth even after several trillion units of cumulative payments.
 
 Currency formatting and CSV formatting occur after calculation. Summing individually rounded entries can differ from a displayed total by a minor currency unit.
 

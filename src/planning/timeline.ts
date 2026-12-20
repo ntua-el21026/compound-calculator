@@ -131,14 +131,20 @@ function stream(phase: Phase, amount: number, change: Phase['depositChange']) {
   })
 }
 
-export function timeline(initial: number, settings: TimelineSettings) {
+export function timeline(
+  initial: number,
+  settings: TimelineSettings,
+  { nominalOnly = false }: { nominalOnly?: boolean } = {},
+) {
   if (!within(initial, 0, 1e12) || !validTimeline(settings))
     throw new RangeError('Invalid timeline.')
 
   // Aggregate at a common close. Input order cannot give one request priority
   // over another or prevent a deposit from funding a simultaneous withdrawal.
   const extras = new Map<number, { deposit: Sum; withdrawal: Sum }>()
-  for (const event of settings.transactions) {
+  // Sum smaller amounts first in a fixed order so reordering same-month
+  // entries cannot move a close across a fractional currency threshold.
+  for (const event of settings.transactions.toSorted((a, b) => a.amount - b.amount)) {
     const group = extras.get(event.month) ?? { deposit: new Sum(), withdrawal: new Sum() }
     group[event.kind].add(event.amount)
     extras.set(event.month, group)
@@ -168,6 +174,8 @@ export function timeline(initial: number, settings: TimelineSettings) {
       gross: 0,
       fees: 0,
       net: 0,
+      recurringDeposit: 0,
+      recurringWithdrawal: 0,
       oneDeposit: 0,
       oneWithdrawal: 0,
     },
@@ -237,6 +245,8 @@ export function timeline(initial: number, settings: TimelineSettings) {
       const begin = phase.timing === 'begin'
       const incoming = deposit.tick === Infinity ? 0 : deposit.payment()
       const outgoing = withdrawal.tick === Infinity ? 0 : withdrawal.payment()
+      row.recurringDeposit = incoming
+      row.recurringWithdrawal = outgoing
       if (begin) settle(row, month - 1, incoming, outgoing)
       row.gross = balance.value * unit.gross
       row.fees = balance.value * unit.fees
@@ -254,7 +264,8 @@ export function timeline(initial: number, settings: TimelineSettings) {
       )
       logPrices.add(inflation)
       row.closing = balance.value
-      row.real = checked(balance.value * Math.exp(-logPrices.value))
+      const purchasingPower = balance.value * Math.exp(-logPrices.value)
+      row.real = nominalOnly ? purchasingPower : checked(purchasingPower)
       rows.push(row)
     }
     return { start, end: rows.length - 1 }

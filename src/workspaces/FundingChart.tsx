@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { duration, money, type Currency } from '../format'
-import type { Language } from '../locale'
+import { localeTag, t, type Language } from '../locale'
 import './funding.css'
 
 // A pending search or incomplete draft would otherwise collapse the result
@@ -36,21 +36,20 @@ function geometry(lines: ChartProps['lines']) {
 }
 
 export function FundingChart({ lines, currency, lang, age, retirement }: ChartProps) {
-  const t = (en: string, el: string) => (lang === 'el' ? el : en)
   const id = useId()
   const [cursor, move] = useState<number | null>(null)
   const { top, paths, end } = useMemo(() => geometry(lines), [lines])
-  const compact = new Intl.NumberFormat(t('en-US', 'el-GR'), {
+  const compact = new Intl.NumberFormat(localeTag(lang), {
     notation: 'compact',
     maximumSignificantDigits: 3,
   })
   const month = Math.min(end, cursor ?? retirement ?? end)
   const x = (n: number) => (n / (end || 1)) * 100 + '%'
   const label = age
-    ? t('Age ', 'Ηλικία ') + duration(age * 12 + month, lang)
+    ? t('Age') + ' ' + duration(age * 12 + month, lang)
     : month
       ? duration(month, lang)
-      : t('Start', 'Αρχή')
+      : t('Start')
   const colors = ['var(--plan-0)', 'var(--capital)', 'var(--ink)']
   const values = lines.map(({ values }) => money(values[month], currency, lang))
   const seek = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -74,9 +73,10 @@ export function FundingChart({ lines, currency, lang, age, retirement }: ChartPr
       </div>
       <div
         className="funding-plot"
+        dir="ltr"
         role="slider"
         tabIndex={0}
-        aria-label={t('Inspect funding by month', 'Εξέταση κεφαλαίου ανά μήνα')}
+        aria-label={t('Inspect funding by month')}
         aria-valuemin={0}
         aria-valuemax={end}
         aria-valuenow={month}
@@ -191,14 +191,14 @@ export function FundingChart({ lines, currency, lang, age, retirement }: ChartPr
             {tick ? compact.format((tick * top) / 4) : currency + ' 0'}
           </span>
         ))}
-        <div className="funding-axis">
-          <span>{age ? t('Age ', 'Ηλικία ') + age : t('Start', 'Αρχή')}</span>
+        <div className="funding-axis" dir="ltr">
+          <span>{age ? t('Age') + ' ' + age.toLocaleString(localeTag(lang)) : t('Start')}</span>
           {age && retirement !== undefined ? (
             retirement / end >= 0.26 &&
             retirement / end <= 0.74 && (
               <span style={{ left: x(retirement) }}>
-                {t('Retirement ', 'Σύνταξη ')}
-                {age + retirement / 12}
+                {t('Retirement') + ' '}
+                {(age + retirement / 12).toLocaleString(localeTag(lang))}
               </span>
             )
           ) : end >= 24 ? (
@@ -206,7 +206,9 @@ export function FundingChart({ lines, currency, lang, age, retirement }: ChartPr
               {duration(Math.floor(end / 24) * 12, lang)}
             </span>
           ) : null}
-          <span>{age ? age + end / 12 : duration(end, lang)}</span>
+          <span>
+            {age ? (age + end / 12).toLocaleString(localeTag(lang)) : duration(end, lang)}
+          </span>
         </div>
       </div>
     </div>

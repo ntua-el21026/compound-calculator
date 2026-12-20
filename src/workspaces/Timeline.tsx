@@ -1,6 +1,8 @@
+import { t } from '../locale'
+import { thresholdMoney } from '../format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { duration, money, percent, symbol, type Currency } from '../format'
+import { duration, money, symbol, type Currency } from '../format'
 import { TimelineChart, phaseLabel } from './TimelineChart'
 import {
   timeline,
@@ -19,61 +21,36 @@ import './timeline.css'
 
 type Props = WorkspaceProps<TimelineSettings>
 type Language = Props['lang']
-const translate = (lang: Language) => (en: string, el: string) => (lang === 'el' ? el : en)
-function reportFor(
-  data: TimelineResult,
-  phases: Phase[],
-  currency: Currency,
-  lang: Language,
-): Report {
-  const t = translate(lang)
+function reportFor(data: TimelineResult, currency: Currency, lang: Language): Report {
   const cash = (n: number) => money(n, currency, lang)
-  const change = (value: Phase['depositChange']) =>
-    value === 'inflation' ? t('inflation', 'πληθωρισμός') : percent(value, lang)
   const { final, totals, depletionMonth } = data
   return {
-    title: t('Investment Timeline', 'Χρονοδιάγραμμα επένδυσης'),
+    title: t('Investment Timeline'),
     series: [9, 10],
     summary: [
-      [t('Starting balance', 'Αρχικό υπόλοιπο'), cash(data.rows[0].closing)],
-      [t('Final balance', 'Τελικό υπόλοιπο'), cash(final.closing)],
-      [t('Purchasing power', 'Αγοραστική δύναμη'), cash(final.real)],
-      [t('Total fees', 'Συνολικές χρεώσεις'), cash(totals.fees)],
-      [t('Withdrawal shortfall', 'Έλλειμμα αναλήψεων'), cash(totals.shortfall)],
-      [
-        t('First depletion', 'Πρώτη εξάντληση'),
-        depletionMonth === null ? t('None', 'Καμία') : duration(depletionMonth, lang),
-      ],
-      ...phases.map((p, i): [string, string] => [
-        phaseLabel(i, lang) + ' · ' + duration(p.months, lang),
-        [
-          percent(p.rate, lang) + ' APY',
-          t('fee ', 'χρέωση ') + percent(p.fee, lang),
-          t('inflation ', 'πληθωρισμός ') + percent(p.inflation, lang),
-          p.timing === 'begin' ? t('month start', 'αρχή μήνα') : t('month end', 'τέλος μήνα'),
-          t('deposit ', 'κατάθεση ') + cash(p.deposit) + ' (' + change(p.depositChange) + ')',
-          t('withdrawal ', 'ανάληψη ') +
-            cash(p.withdrawal) +
-            ' (' +
-            change(p.withdrawalChange) +
-            ')',
-        ].join(' · '),
-      ]),
+      [t('Final balance'), cash(final.closing)],
+      [t('Purchasing power'), cash(final.real)],
+      [t('Deposits'), cash(totals.deposits)],
+      [t('Withdrawals'), cash(totals.withdrawals)],
+      [t('Net earnings'), cash(totals.net)],
+      [t('Total fees'), cash(totals.fees)],
+      [t('Withdrawal shortfall'), thresholdMoney(totals.shortfall, currency)],
+      [t('First depletion'), depletionMonth === null ? t('None') : duration(depletionMonth, lang)],
     ],
     columns: [
-      t('Month', 'Μήνας'),
-      t('Phase', 'Φάση'),
-      t('Opening', 'Αρχή'),
-      t('Deposits', 'Καταθέσεις'),
-      t('Requested', 'Αιτήσεις'),
-      t('Withdrawals', 'Αναλήψεις'),
-      t('Shortfall', 'Έλλειμμα'),
-      t('Gross earnings', 'Μικτά κέρδη'),
-      t('Fees', 'Χρεώσεις'),
-      t('Closing', 'Τέλος'),
-      t('Real value', 'Πραγματική αξία'),
-      t('One-time deposits', 'Έκτακτες καταθέσεις'),
-      t('One-time requests', 'Έκτακτες αιτήσεις'),
+      t('Month'),
+      t('Phase'),
+      t('Opening'),
+      t('Deposits'),
+      t('Requested'),
+      t('Withdrawals'),
+      t('Shortfall'),
+      t('Gross earnings'),
+      t('Fees'),
+      t('Closing'),
+      t('Real value'),
+      t('One-time deposits'),
+      t('One-time requests'),
     ].map((column, i) => (i < 2 ? column : column + ' (' + currency + ')')),
     rows: data.rows.map((r) => [
       r.month,
@@ -98,21 +75,18 @@ type Controls = Pick<Props, 'settings' | 'onChange' | 'currency' | 'lang'>
 function Adjustment({
   value,
   label,
-  lang,
   onChange,
 }: {
   value: Phase['depositChange']
   label: string
-  lang: Language
   onChange: (value: Phase['depositChange']) => void
 }) {
-  const t = translate(lang)
   return (
     <div className="tl-adjustment">
       {value === 'inflation' ? (
         <div className="p-field">
           <span>{label}</span>
-          <span className="tl-linked">{t('Inflation', 'Πληθωρισμός')}</span>
+          <span className="tl-linked">{t('Inflation')}</span>
         </div>
       ) : (
         <Field
@@ -128,22 +102,21 @@ function Adjustment({
         <input
           type="checkbox"
           checked={value === 'inflation'}
-          aria-label={label + ' · ' + t('Track inflation', 'Σύνδεση με πληθωρισμό')}
+          aria-label={label + ' · ' + t('Track inflation')}
           onChange={(e) => onChange(e.target.checked ? 'inflation' : 0)}
         />
-        {t('Track inflation', 'Σύνδεση με πληθωρισμό')}
+        {t('Track inflation')}
       </label>
     </div>
   )
 }
 
-function paymentError(amount: number, lang: Language, nonzero = false) {
+function paymentError(amount: number, nonzero = false) {
   return amount <= 1e12 && (nonzero ? amount > 0 : amount >= 0)
     ? undefined
-    : translate(lang)(
-        nonzero ? 'Above 0 to 1 trillion' : '0 to 1 trillion',
-        nonzero ? 'Θετικό ποσό έως 1 τρισ.' : '0 έως 1 τρισ.',
-      )
+    : nonzero
+      ? t('Enter a positive amount up to 1 trillion.')
+      : t('Enter 0 to 1 trillion.')
 }
 
 function PhaseEditor({
@@ -157,7 +130,6 @@ function PhaseEditor({
   active: number
   select: (n: number) => void
 }) {
-  const t = translate(lang)
   const { phases } = settings
   const p = phases[active]
   const update = (patch: Partial<Phase>) =>
@@ -175,33 +147,31 @@ function PhaseEditor({
   return (
     <aside className="planner-controls" id="parameters">
       <div className="tl-heading">
-        <h2>{t('Phases', 'Φάσεις')}</h2>
+        <h2>{t('Phases')}</h2>
         <button
           className="p-action"
           onClick={add}
           disabled={phases.length >= phaseLimit || !(remaining > 0) || !validPhase(p)}
         >
           <Plus size={17} aria-hidden="true" />
-          {t('Add phase', 'Νέα φάση')}
+          {t('Add phase')}
         </button>
       </div>
       <div className="tl-choice">
         <label className="p-field">
-          {t('Edit phase', 'Επεξεργασία φάσης')}
+          {t('Edit phase')}
           <select value={active} onChange={(e) => select(Number(e.target.value))}>
             {phases.map((f, i) => (
               <option value={i} key={i}>
                 {phaseLabel(i, lang)}
-                {validPhase(f)
-                  ? ' · ' + duration(f.months, lang)
-                  : ' · ' + t('Check inputs', 'Έλεγχος τιμών')}
+                {validPhase(f) ? ' · ' + duration(f.months, lang) : ' · ' + t('Check inputs')}
               </option>
             ))}
           </select>
         </label>
         <button
           className="p-action"
-          aria-label={t('Remove phase', 'Διαγραφή φάσης')}
+          aria-label={t('Remove phase')}
           onClick={remove}
           disabled={phases.length === 1}
         >
@@ -211,18 +181,18 @@ function PhaseEditor({
       <div key={active} className="tl-fields">
         <div className="p-row">
           <Field
-            label={t('Duration (months)', 'Διάρκεια (μήνες)')}
+            label={t('Duration (months)')}
             value={p.months}
             onChange={(months) => update({ months })}
             integer
             error={
               Number.isInteger(p.months) && p.months > 0 && p.months <= monthLimit
                 ? undefined
-                : t('1 to 1,200 whole months', '1 έως 1.200 ακέραιοι μήνες')
+                : t('1 to 1,200 whole months')
             }
           />
           <Field
-            label={t('Annual return (APY)', 'Ετήσια απόδοση (APY)')}
+            label={t('Annual return (APY)')}
             value={p.rate}
             onChange={(rate) => update({ rate })}
             signed
@@ -232,14 +202,14 @@ function PhaseEditor({
         </div>
         <div className="p-row">
           <Field
-            label={t('Annual fee', 'Ετήσια χρέωση')}
+            label={t('Annual fee')}
             value={p.fee}
             onChange={(fee) => update({ fee })}
             suffix="%"
             error={p.fee >= 0 && p.fee < 100 ? undefined : '0 ≤ % < 100'}
           />
           <Field
-            label={t('Inflation', 'Πληθωρισμός')}
+            label={t('Inflation')}
             value={p.inflation}
             onChange={(inflation) => update({ inflation })}
             signed
@@ -248,52 +218,47 @@ function PhaseEditor({
           />
         </div>
         <div className="p-section">
-          <h3>{t('Monthly cash flows', 'Μηνιαίες ροές')}</h3>
+          <h3>{t('Monthly cash flows')}</h3>
           <div className="p-row">
             <Field
-              label={t('Contribution', 'Κατάθεση')}
+              label={t('Contribution')}
               value={p.deposit}
               onChange={(deposit) => update({ deposit })}
               prefix={prefix}
-              error={paymentError(p.deposit, lang)}
+              error={paymentError(p.deposit)}
             />
             <Field
-              label={t('Withdrawal', 'Ανάληψη')}
+              label={t('Withdrawal')}
               value={p.withdrawal}
               onChange={(withdrawal) => update({ withdrawal })}
               prefix={prefix}
-              error={paymentError(p.withdrawal, lang)}
+              error={paymentError(p.withdrawal)}
             />
           </div>
           <div className="p-row">
             <Adjustment
-              label={t('Annual deposit change', 'Ετήσια μεταβολή καταθέσεων')}
+              label={t('Annual deposit change')}
               value={p.depositChange}
-              lang={lang}
               onChange={(depositChange) => update({ depositChange })}
             />
             <Adjustment
-              label={t('Annual withdrawal change', 'Ετήσια μεταβολή αναλήψεων')}
+              label={t('Annual withdrawal change')}
               value={p.withdrawalChange}
-              lang={lang}
               onChange={(withdrawalChange) => update({ withdrawalChange })}
             />
           </div>
           <label className="p-field">
-            {t('Recurring payments', 'Επαναλαμβανόμενες πληρωμές')}
+            {t('Recurring payments')}
             <select
               value={p.timing}
               onChange={(e) => update({ timing: e.target.value === 'begin' ? 'begin' : 'end' })}
             >
-              <option value="begin">{t('Start of month', 'Αρχή του μήνα')}</option>
-              <option value="end">{t('End of month', 'Τέλος του μήνα')}</option>
+              <option value="begin">{t('Start of month')}</option>
+              <option value="end">{t('End of month')}</option>
             </select>
           </label>
           <p className="p-sub">
-            {t(
-              'Changes apply on each phase anniversary. A new phase starts with its own amounts.',
-              'Οι μεταβολές ισχύουν σε κάθε επέτειο της φάσης. Κάθε νέα φάση ξεκινά με τα δικά της ποσά.',
-            )}
+            {t('Changes apply on each phase anniversary. A new phase starts with its own amounts.')}
           </p>
         </div>
       </div>
@@ -301,9 +266,8 @@ function PhaseEditor({
   )
 }
 
-function Transactions({ settings, lang, currency, onChange, end }: Controls & { end: number }) {
+function Transactions({ settings, currency, onChange, end }: Controls & { end: number }) {
   const { transactions } = settings
-  const t = translate(lang)
   const replace = (next: Transaction[]) => onChange({ ...settings, transactions: next })
   const update = (i: number, patch: Partial<Transaction>) =>
     replace(transactions.with(i, { ...transactions[i], ...patch }))
@@ -311,7 +275,7 @@ function Transactions({ settings, lang, currency, onChange, end }: Controls & { 
   return (
     <section className="planner-wide" id="transactions">
       <div className="tl-heading">
-        <h2>{t('One-time transactions', 'Έκτακτες συναλλαγές')}</h2>
+        <h2>{t('One-time transactions')}</h2>
         <button
           className="p-action"
           disabled={transactions.length >= transactionLimit}
@@ -320,13 +284,12 @@ function Transactions({ settings, lang, currency, onChange, end }: Controls & { 
           }
         >
           <Plus size={17} aria-hidden="true" />
-          {t('Add transaction', 'Νέα συναλλαγή')}
+          {t('Add transaction')}
         </button>
       </div>
       <p className="p-sub">
         {t(
           'Months count from the start of the timeline. Deposits settle before withdrawals at month-end.',
-          'Οι μήνες μετρούν από την αρχή του χρονοδιαγράμματος. Στο τέλος του μήνα οι καταθέσεις προηγούνται των αναλήψεων.',
         )}
       </p>
       {transactions.map((r, i) => (
@@ -334,41 +297,41 @@ function Transactions({ settings, lang, currency, onChange, end }: Controls & { 
           className="tl-event"
           key={i}
           role="group"
-          aria-label={t('Transaction ', 'Συναλλαγή ') + (i + 1)}
+          aria-label={t('Transaction') + ' ' + (i + 1)}
         >
           <Field
-            label={t('Month', 'Μήνας')}
+            label={t('Month')}
             value={r.month}
             onChange={(month) => update(i, { month })}
             integer
             error={
               Number.isInteger(r.month) && r.month > 0 && r.month <= horizon
                 ? undefined
-                : t('Whole month 1–', 'Ακέραιος μήνας 1–') + horizon
+                : t('Whole month 1–') + horizon
             }
           />
           <label className="p-field">
-            {t('Type', 'Τύπος')}
+            {t('Type')}
             <select
               value={r.kind}
               onChange={(e) =>
                 update(i, { kind: e.target.value === 'deposit' ? 'deposit' : 'withdrawal' })
               }
             >
-              <option value="deposit">{t('Deposit', 'Κατάθεση')}</option>
-              <option value="withdrawal">{t('Withdrawal', 'Ανάληψη')}</option>
+              <option value="deposit">{t('Deposit')}</option>
+              <option value="withdrawal">{t('Withdrawal')}</option>
             </select>
           </label>
           <Field
-            label={t('Amount', 'Ποσό')}
+            label={t('Amount')}
             value={r.amount}
             onChange={(amount) => update(i, { amount })}
             prefix={symbol(currency)}
-            error={paymentError(r.amount, lang, true)}
+            error={paymentError(r.amount, true)}
           />
           <button
             className="p-action"
-            aria-label={t('Remove transaction ', 'Διαγραφή συναλλαγής ') + (i + 1)}
+            aria-label={t('Remove transaction') + ' ' + (i + 1)}
             onClick={() => replace(transactions.filter((_, j) => j !== i))}
           >
             <Trash2 size={17} aria-hidden="true" />
@@ -384,7 +347,6 @@ export function Timeline({ plan, settings, lang, currency, onChange, onReport }:
   const { phases } = settings
   const active = Math.min(selected, phases.length - 1)
   const end = phases.reduce((total, p) => total + p.months, 0)
-  const t = translate(lang)
   const cash = (n: number) => money(n, currency, lang)
   const initial = plan.initial
   const data = useMemo(() => {
@@ -396,8 +358,8 @@ export function Timeline({ plan, settings, lang, currency, onChange, onReport }:
     }
   }, [initial, settings])
   useEffect(() => {
-    onReport(data ? reportFor(data, phases, currency, lang) : null)
-  }, [data, phases, currency, lang, onReport])
+    onReport(data ? reportFor(data, currency, lang) : null)
+  }, [data, currency, lang, onReport])
 
   // Editing often passes through a blank input. Keep the results space on
   // narrow screens so the keyboard and focused field stay in place.
@@ -412,28 +374,13 @@ export function Timeline({ plan, settings, lang, currency, onChange, onReport }:
   }, [])
 
   function warning() {
-    if (paymentError(initial, lang))
-      return t(
-        'Fix the starting balance in Calculator.',
-        'Διορθώστε το αρχικό κεφάλαιο στον Υπολογιστή.',
-      )
+    if (paymentError(initial)) return t('Fix the starting balance in Calculator.')
     const invalid = phases.findIndex((p) => !validPhase(p))
-    if (invalid >= 0)
-      return t('Check the values in ', 'Ελέγξτε τις τιμές στη ') + phaseLabel(invalid, lang) + '.'
-    if (end > monthLimit)
-      return t(
-        'Shorten the phases to a total of 1,200 months or less.',
-        'Μειώστε τη συνολική διάρκεια των φάσεων σε 1.200 μήνες ή λιγότερο.',
-      )
+    if (invalid >= 0) return t('Check the values in') + ' ' + phaseLabel(invalid, lang) + '.'
+    if (end > monthLimit) return t('Shorten the phases to a total of 1,200 months or less.')
     if (!validTimeline(settings))
-      return t(
-        'Check the one-time transactions. All months must fall within the timeline.',
-        'Ελέγξτε τις έκτακτες συναλλαγές. Όλοι οι μήνες πρέπει να βρίσκονται εντός του χρονοδιαγράμματος.',
-      )
-    return t(
-      'The projection exceeds 10 trillion. Reduce the amounts, rates or duration.',
-      'Η προβολή υπερβαίνει τα 10 τρισ. Μειώστε τα ποσά, τα επιτόκια ή τη διάρκεια.',
-    )
+      return t('Check the one-time transactions. All months must fall within the timeline.')
+    return t('The projection exceeds 10 trillion. Reduce the amounts, rates or duration.')
   }
   const controls = { settings, lang, currency, onChange }
   return (
@@ -442,7 +389,7 @@ export function Timeline({ plan, settings, lang, currency, onChange, onReport }:
         {data ? (
           <>
             <div>
-              <h2>{t('Balance after ', 'Υπόλοιπο μετά από ') + duration(end, lang)}</h2>
+              <h2>{t('Balance after') + ' ' + duration(end, lang)}</h2>
               <p
                 className="p-value"
                 data-wide={cash(data.final.closing).length > 17 || undefined}
@@ -451,12 +398,11 @@ export function Timeline({ plan, settings, lang, currency, onChange, onReport }:
                 {cash(data.final.closing)}
               </p>
               <p className="p-sub">
-                {t('Starting with ', 'Αφετηρία ') +
+                {t('Starting with') +
+                  ' ' +
                   cash(initial) +
-                  t(
-                    ' from Calculator. Phases set all other assumptions.',
-                    ' από τον Υπολογιστή. Οι φάσεις ορίζουν τις υπόλοιπες παραδοχές.',
-                  )}
+                  ' ' +
+                  t('from Calculator. Phases set all other assumptions.')}
               </p>
             </div>
             <dl
@@ -468,24 +414,26 @@ export function Timeline({ plan, settings, lang, currency, onChange, onReport }:
               }
             >
               <div>
-                <dt>{t('Purchasing power', 'Αγοραστική δύναμη')}</dt>
+                <dt>{t('Purchasing power')}</dt>
                 <dd>{cash(data.final.real)}</dd>
               </div>
               <div>
-                <dt>{t('Net earnings', 'Καθαρά κέρδη')}</dt>
+                <dt>{t('Net earnings')}</dt>
                 <dd>{cash(data.totals.net)}</dd>
               </div>
               <div>
-                <dt>{t('Total fees', 'Συνολικές χρεώσεις')}</dt>
+                <dt>{t('Total fees')}</dt>
                 <dd>{cash(data.totals.fees)}</dd>
               </div>
             </dl>
             {data.depletionMonth !== null && (
               <p className="p-error" role="status">
-                {t('First depletion at month ', 'Πρώτη εξάντληση στον μήνα ') +
+                {t('First depletion at month') +
+                  ' ' +
                   data.depletionMonth +
-                  t('. Unfunded withdrawals total ', '. Οι ακάλυπτες αναλήψεις ανέρχονται σε ') +
-                  cash(data.totals.shortfall) +
+                  t('. Unfunded withdrawals total') +
+                  ' ' +
+                  thresholdMoney(data.totals.shortfall, currency) +
                   '.'}
               </p>
             )}

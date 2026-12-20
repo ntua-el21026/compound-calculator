@@ -28,7 +28,7 @@ Inflation defaults to the calculator setting, or 2% if no setting is available. 
 | Sustainable withdrawal | Maximum starting withdrawal that preserves the reserve        | Smallest display currency unit |
 | Duration               | First qualifying observation from month 0 through month 1,200 | One month                      |
 
-The solver bisects integer units for the four fixed-horizon problems. Payment increments are one yen for JPY and one hundredth of a currency unit otherwise. Candidate rates respect the calculator's rate bounds and the positive accumulation factor required by each convention. A rate at the search floor means every supported rate on this grid funds the plan.
+The solver bisects integer units for the four fixed-horizon problems. Payment increments are one unit for CLP, JPY, and KRW, one thousandth for BHD and KWD, and one hundredth for the other supported currencies. Minimum contributions and starting capital round up to a feasible increment. Sustainable withdrawals round down. Candidate rates respect the calculator's rate bounds and the positive accumulation factor required by each convention. A rate at the search floor means every supported rate on this grid funds the plan.
 
 The feasibility predicate is monotone over valid candidates. Between payments, a positive accumulation factor preserves balance order. Increasing capital, contributions, or the rate cannot reduce the available funds at the next withdrawal. Raising withdrawals has the opposite effect. An exhausted account never incurs debt. A numerical overflow narrows the search toward a validated base plan. If a new inflation assumption alone pushes purchasing power above the limit, the solver can still search smaller balances and marks the original comparison as unavailable. Only a successful final projection can produce an answer. The interface distinguishes an unsupported numerical range from infeasibility and from a horizon too short for a payment.
 
@@ -88,6 +88,12 @@ The required retirement capital is $K_R$. The chart compares nominal portfolio b
 Financial independence is the earliest month $m<N$ in which the balance under continued employment and saving covers $K_m$. The pension eligibility age stays fixed. If the planned retirement date is underfunded, the independence calculation can extend employment beyond it. This alternative assumes contributions continue, pension payments are deferred until work stops, and the accumulation return remains in effect. The displayed portfolio trajectory still follows the selected retirement age. The algorithm excludes a trivial result at the last observation, when no spending remains.
 
 Both passes take linear time in the number of months. The model accepts ages 1 through 119, retirement no earlier than the current age, and an endpoint after retirement through age 120. Annual rates range from −50% to 100%. The withdrawal tax ranges from 0% to 99.99%. Monetary inputs are nonnegative and capped at $10^{12}$. The model rejects monetary projections above $10^{13}$ or nonfinite values.
+
+### Spendable thresholds
+
+For each month, the model keeps the unrounded reserve and separately determines the smallest sufficient amount on the currency grid. The lower neighbor qualifies only if it meets the same reserve test used for financial independence. Otherwise the next increment is required. The chart, report, and required capital display use this actionable threshold. The funding gap rounds up to the smallest sufficient additional payment. The surplus rounds down to the amount that can be removed without jeopardizing the remaining budget. The spending status follows the actual sequence of withdrawals.
+
+For example, consider immediate retirement at age 65 with a horizon of 90, monthly expenses of €2,500, pension income of €1,000, a 4% effective return, 2% inflation, and zero tax. The unrounded reserve is approximately €356,207.143701. At €356,207.14, the last payment is short by about €0.009867. At **€356,207.15**, all 300 payments are funded and the first financial independence month is zero.
 
 ## Verification
 

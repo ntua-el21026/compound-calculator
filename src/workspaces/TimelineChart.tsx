@@ -1,15 +1,16 @@
+import { thresholdMoney } from '../format'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { xLabels } from '../chart'
 import { money, type Currency } from '../format'
-import type { Language } from '../locale'
+import { localeTag, t, type Language } from '../locale'
 import type { TimelineResult } from '../planning/timeline'
 
 export const phaseLabel = (index: number, lang: Language) =>
-  (lang === 'el' ? 'Φάση ' : 'Phase ') + (index + 1)
+  t('Phase') + ' ' + (index + 1).toLocaleString(localeTag(lang))
 function geometry(data: TimelineResult, width: number, lang: Language) {
   const { rows, final, periods } = data
-  const compact = new Intl.NumberFormat(lang === 'el' ? 'el-GR' : 'en-US', {
+  const compact = new Intl.NumberFormat(localeTag(lang), {
     notation: 'compact',
     maximumSignificantDigits: 3,
   })
@@ -62,7 +63,6 @@ export function TimelineChart({
   data: TimelineResult
   active: number
 }) {
-  const t = (en: string, el: string) => (lang === 'el' ? el : en)
   const id = useId()
   const ref = useRef<HTMLDivElement>(null)
   const [width, resize] = useState(640)
@@ -80,17 +80,22 @@ export function TimelineChart({
   const month = Math.min(cursor ?? final.month, final.month)
   const row = rows[month]
   const cash = (n: number) => money(n, currency, lang)
-  const when = phaseLabel(row.phase - 1, lang) + ' · ' + t('Month ', 'Μήνας ') + month
+  const when =
+    phaseLabel(row.phase - 1, lang) +
+    ' · ' +
+    t('Month') +
+    ' ' +
+    month.toLocaleString(localeTag(lang))
   const detail = [
-    [t('Balance', 'Υπόλοιπο'), cash(row.closing)],
-    [t('Purchasing power', 'Αγοραστική δύναμη'), cash(row.real)],
-    [t('Deposited', 'Καταθέσεις'), cash(row.deposits)],
-    [t('Withdrawn', 'Αναλήψεις'), cash(row.withdrawals)],
+    [t('Balance'), cash(row.closing)],
+    [t('Purchasing power'), cash(row.real)],
+    [t('Deposited'), cash(row.deposits)],
+    [t('Withdrawn'), cash(row.withdrawals)],
   ]
   const incidents = [
-    row.oneDeposit && t('One-time deposit ', 'Έκτακτη κατάθεση ') + cash(row.oneDeposit),
-    row.oneWithdrawal && t('One-time request ', 'Έκτακτη ανάληψη ') + cash(row.oneWithdrawal),
-    row.shortfall && t('Shortfall ', 'Έλλειμμα ') + cash(row.shortfall),
+    row.oneDeposit && t('One-time deposit') + ' ' + cash(row.oneDeposit),
+    row.oneWithdrawal && t('One-time request') + ' ' + cash(row.oneWithdrawal),
+    row.shortfall && t('Shortfall') + ' ' + thresholdMoney(row.shortfall, currency),
   ].filter(Boolean)
   const jump = (direction: 1 | -1) => {
     const target =
@@ -118,24 +123,28 @@ export function TimelineChart({
     move(nearest)
   }
   function time(m: number) {
-    if (!m) return '0'
-    return m % 12 === 0 ? m / 12 + t('y', ' έτ.') : m + t('m', ' μήν.')
+    if (!m) return m.toLocaleString(localeTag(lang))
+    return (m % 12 === 0 ? m / 12 : m).toLocaleString(localeTag(lang), {
+      style: 'unit',
+      unit: m % 12 === 0 ? 'year' : 'month',
+      unitDisplay: 'narrow',
+    })
   }
   return (
-    <section className="tl-trajectory" aria-label={t('Balance by phase', 'Υπόλοιπο ανά φάση')}>
+    <section className="tl-trajectory" aria-label={t('Balance by phase')}>
       <div className="tl-legend">
         <span>
-          {t('Balance', 'Υπόλοιπο')} · {currency}
+          {t('Balance')} · {currency}
         </span>
-        <span>{t('Purchasing power', 'Αγοραστική δύναμη')}</span>
-        {events.length > 0 && <span>{t('One-time flows', 'Έκτακτες ροές')}</span>}
+        <span>{t('Purchasing power')}</span>
+        {events.length > 0 && <span>{t('One-time flows')}</span>}
       </div>
       <div
         ref={ref}
         className="tl-plot"
         role="slider"
         tabIndex={0}
-        aria-label={t('Inspect timeline by month', 'Εξέταση ανά μήνα')}
+        aria-label={t('Inspect timeline by month')}
         aria-valuemin={0}
         aria-valuemax={final.month}
         aria-valuenow={month}
@@ -166,6 +175,7 @@ export function TimelineChart({
         }}
       >
         <svg
+          direction="ltr"
           width="100%"
           height={bottom + 34}
           viewBox={`0 0 ${width} ${bottom + 34}`}
@@ -287,14 +297,11 @@ export function TimelineChart({
         <strong>{when}</strong>
         {events.length > 0 && (
           <div>
-            <button
-              aria-label={t('Previous transaction', 'Προηγούμενη συναλλαγή')}
-              onClick={() => jump(-1)}
-            >
+            <button aria-label={t('Previous transaction')} onClick={() => jump(-1)}>
               <ChevronLeft size={17} aria-hidden="true" />
             </button>
-            <span>{t('Transactions', 'Συναλλαγές')}</span>
-            <button aria-label={t('Next transaction', 'Επόμενη συναλλαγή')} onClick={() => jump(1)}>
+            <span>{t('Transactions')}</span>
+            <button aria-label={t('Next transaction')} onClick={() => jump(1)}>
               <ChevronRight size={17} aria-hidden="true" />
             </button>
           </div>
@@ -309,11 +316,7 @@ export function TimelineChart({
         ))}
       </dl>
       <p className="tl-incident">
-        {incidents.join(' · ') ||
-          t(
-            'Tap the chart or use the arrow keys to inspect a month.',
-            'Αγγίξτε το γράφημα ή χρησιμοποιήστε τα βέλη για επιλογή μήνα.',
-          )}
+        {incidents.join(' · ') || t('Tap the chart or use the arrow keys to inspect a month.')}
       </p>
     </section>
   )

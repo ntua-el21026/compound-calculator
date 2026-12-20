@@ -8,6 +8,12 @@ export { validate } from './validate'
 export const year = 56_940
 export const month = year / 12
 
+// The opening balance is an input. Only subsequent observations accumulate
+// arithmetic roundoff, as in the deterministic calculator.
+export function metTarget(balance: number, target: number, month: number) {
+  return balance + (month ? 2 * Number.EPSILON * balance : 0) >= target
+}
+
 export function checked(amount: number) {
   if (!Number.isFinite(amount) || Math.abs(amount) > 1e13) {
     throw new RangeError(
@@ -112,6 +118,8 @@ export function withdrawalTolerance(
   amount: number,
 ) {
   return Math.min(
+    // A long history of large deposits must not hide a 0.001 shortfall.
+    0.0001,
     2 * Number.EPSILON * Math.max(initial, deposits, withdrawals, available),
     Math.min(amount, available) * 1e-10,
   )
@@ -228,8 +236,7 @@ export function calculate(plan: Plan): Projection {
     monthly.push(report(snapshot, monthly.at(-1)))
     if (tick % year === 0 || tick === horizon) yearly.push(report(snapshot, yearly.at(-1)))
     if (plan.goal !== null) {
-      const roundoff = tick === 0 ? 0 : 2 * Number.EPSILON * closing
-      goalShortfall = closing + roundoff >= plan.goal ? 0 : plan.goal - closing
+      goalShortfall = metTarget(closing, plan.goal, tick) ? 0 : plan.goal - closing
       if (!goalShortfall) goalMonth ??= snapshot.month
     }
   }

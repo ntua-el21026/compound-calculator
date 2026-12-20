@@ -1,3 +1,4 @@
+import { changeLanguage } from './preferences'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -41,6 +42,22 @@ test('solves all five goals and applies a payment to the active projection', asy
   await button(page, 'Undo').click()
   await expect(answer).toHaveText('€546.56')
   expect(errors).toEqual([])
+})
+
+test('quotes sufficient starting capital and distinguishes a one-cent funding gap', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await button(page, 'Retirement').click()
+  await field(page, 'Current age').fill('65')
+  await field(page, 'Existing investments').fill('356207.14')
+  await expect(page.getByTestId('retirement-required')).toHaveText('€356,207.15')
+  await expect(page.locator('.funding-readout')).toContainText('€356,207.15')
+  await expect(page.getByTestId('retirement-status')).toContainText('First spending gap')
+  await expect(page.getByText('Funding gap', { exact: true })).toBeVisible()
+  await field(page, 'Existing investments').fill('356207.15')
+  await expect(page.getByTestId('retirement-status')).toContainText('Spending covered')
+  await expect(page.locator('.age-note')).toHaveText('65 years')
 })
 
 test('distinguishes sustainable retirement from unfunded expenses and validates ages', async ({
@@ -99,7 +116,7 @@ test('keeps mobile fields in place during validation and charts accessible in bo
     await expect(page.locator('.funding-plot')).toBeVisible()
     if (tab === 'Retirement') {
       await button(page, 'Switch to dark mode').click()
-      await button(page, 'ΕΛ · Ελληνικά').click()
+      await changeLanguage(page, 'el')
       await expect(page.getByRole('slider', { name: 'Εξέταση κεφαλαίου ανά μήνα' })).toBeVisible()
     }
     await page.setViewportSize({ width: 320, height: 680 })

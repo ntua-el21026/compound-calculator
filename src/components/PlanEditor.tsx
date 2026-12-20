@@ -6,7 +6,7 @@ import { symbol, type Currency } from '../format'
 import { Hint, Numeric, Select, Slider } from './Controls'
 import '../editor.css'
 
-const frequencies: Record<number, string> = {
+const frequencies: Record<number, import('../locale').Message> = {
   365: 'Daily',
   52: 'Weekly',
   26: 'Biweekly',
@@ -15,21 +15,7 @@ const frequencies: Record<number, string> = {
   2: 'Semiannually',
   1: 'Annually',
 }
-const frequencyLabel = (n: number) =>
-  t(
-    frequencies[n],
-    (
-      {
-        365: 'Ημερησίως',
-        52: 'Εβδομαδιαία',
-        26: 'Ανά 2 εβδομάδες',
-        12: 'Μηνιαία',
-        4: 'Τριμηνιαία',
-        2: 'Ανά εξάμηνο',
-        1: 'Ετησίως',
-      } as Record<number, string>
-    )[n],
-  )
+const frequencyLabel = (n: number) => t(frequencies[n])
 const periods = () =>
   Object.entries(frequencies)
     .reverse()
@@ -57,22 +43,20 @@ interface FlowProps {
 }
 
 function Payment({ kind, flow, errors, unit, update }: FlowProps) {
-  const name = kind === 'deposit' ? 'Deposit' : 'Withdrawal'
-  const noun = kind === 'deposit' ? 'κατάθεσης' : 'ανάληψης'
   return (
     <>
       <Numeric
         prefix={unit}
         id={kind}
         value={flow.amount}
-        label={t(name + ' amount', 'Ποσό ' + noun)}
+        label={kind === 'deposit' ? t('Deposit amount') : t('Withdrawal amount')}
         error={errors[kind + '.amount']}
         onChange={(amount) => update({ ...flow, amount })}
       />
       <Select
-        label={t(name + ' frequency', 'Συχνότητα ' + noun)}
+        label={kind === 'deposit' ? t('Deposit frequency') : t('Withdrawal frequency')}
         caption={frequencyLabel(flow.frequency)}
-        short={flow.frequency === 2 ? t('6 mo', '6 μήν.') : undefined}
+        short={flow.frequency === 2 ? t('6 mo') : undefined}
         value={flow.frequency}
         onChange={(n) => update({ ...flow, frequency: Number(n) })}
       >
@@ -83,53 +67,55 @@ function Payment({ kind, flow, errors, unit, update }: FlowProps) {
 }
 function Schedule(props: FlowProps & { secondary: boolean }) {
   const { kind, flow, errors, unit, update, secondary } = props
-  const name = kind === 'deposit' ? 'Deposit' : 'Withdrawal'
-  const noun = kind === 'deposit' ? 'κατάθεσης' : 'ανάληψης'
   return (
     <div className="schedule">
       {secondary && (
         <div>
-          <label htmlFor={kind}>{t(name + ' amount', 'Ποσό ' + noun)}</label>
+          <label htmlFor={kind}>
+            {kind === 'deposit' ? t('Deposit amount') : t('Withdrawal amount')}
+          </label>
           <div className="pair">
             <Payment {...props} />
           </div>
         </div>
       )}
       <div>
-        <label htmlFor={kind + '-timing'}>{t(name + ' timing', 'Χρόνος ' + noun)}</label>
+        <label htmlFor={kind + '-timing'}>
+          {kind === 'deposit' ? t('Deposit timing') : t('Withdrawal timing')}
+        </label>
         <Select
           id={kind + '-timing'}
-          label={t(name + ' timing', 'Χρόνος ' + noun)}
+          label={kind === 'deposit' ? t('Deposit timing') : t('Withdrawal timing')}
           value={flow.timing}
           onChange={(timing) => update({ ...flow, timing: timing as Flow['timing'] })}
         >
-          <option value="begin">{t('Beginning of period', 'Αρχή περιόδου')}</option>
-          <option value="end">{t('End of period', 'Τέλος περιόδου')}</option>
+          <option value="begin">{t('Beginning of period')}</option>
+          <option value="end">{t('End of period')}</option>
         </Select>
       </div>
       <div>
         <label htmlFor={kind + '-change'}>
-          {t('Annual ' + kind + ' change', 'Ετήσια μεταβολή ' + noun)}
+          {kind === 'deposit' ? t('Annual deposit change') : t('Annual withdrawal change')}
         </label>
         <div className="pair">
           <Numeric
             signed
             id={kind + '-change'}
-            label={t('Annual ' + kind + ' change', 'Ετήσια μεταβολή ' + noun)}
+            label={kind === 'deposit' ? t('Annual deposit change') : t('Annual withdrawal change')}
             value={flow.change}
             suffix={flow.adjustment === 'percent' ? '%' : unit}
             error={errors[kind + '.change']}
             onChange={(change) => update({ ...flow, change })}
           />
           <Select
-            label={t(name + ' change type', 'Τύπος μεταβολής ' + noun)}
+            label={kind === 'deposit' ? t('Deposit change type') : t('Withdrawal change type')}
             value={flow.adjustment}
             onChange={(adjustment) =>
               update({ ...flow, adjustment: adjustment as Flow['adjustment'] })
             }
           >
-            <option value="percent">{t('Percent', 'Ποσοστό')}</option>
-            <option value="fixed">{t('Fixed', 'Ποσό')}</option>
+            <option value="percent">{t('Percent')}</option>
+            <option value="fixed">{t('Fixed')}</option>
           </Select>
         </div>
       </div>
@@ -140,7 +126,9 @@ function Schedule(props: FlowProps & { secondary: boolean }) {
 export function PlanEditor({ balance, plan: p, currency, errors, onChange, onReset }: Props) {
   const set = (v: Partial<Plan>) => onChange({ ...p, ...v })
   const unit = symbol(currency)
-  const [custom, setCustom] = useState(p.compound !== 'continuous' && !frequencies[p.compound])
+  const [custom, setCustom] = useState<boolean>(
+    p.compound !== 'continuous' && !frequencies[p.compound],
+  )
   const [expanded, setExpanded] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const flowType = p.deposit
@@ -179,30 +167,25 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
   const unusual = !!(p.withdrawal || adjusted(p.deposit) || !p.deposit)
   const hasAdvanced = !!(p.fee || p.inflation !== null || p.goal !== null)
   return (
-    <section
-      className="editor"
-      id="plan"
-      aria-label={t('Investment plan', 'Πλάνο επένδυσης')}
-      tabIndex={-1}
-    >
+    <section className="editor" id="plan" aria-label={t('Investment plan')} tabIndex={-1}>
       <div className="edit-balance" aria-hidden="true">
-        <span>{t('Projected balance', 'Προβλεπόμενο υπόλοιπο')}</span>
+        <span>{t('Projected balance')}</span>
         <strong>{balance}</strong>
       </div>
       <div className="editor-title">
-        <h2>{t('Investment plan', 'Πλάνο επένδυσης')}</h2>
+        <h2>{t('Investment plan')}</h2>
         <button className="reset" onClick={onReset}>
           <RotateCcw size={15} aria-hidden="true" />
-          {t('Reset', 'Επαναφορά')}
+          {t('Reset')}
         </button>
       </div>
       <div className="inputs">
         <div className="knob">
-          <label htmlFor="initial">{t('Initial investment', 'Αρχικό κεφάλαιο')}</label>
+          <label htmlFor="initial">{t('Initial investment')}</label>
           <div className="dial">
             <Numeric
               id="initial"
-              label={t('Initial investment', 'Αρχικό κεφάλαιο')}
+              label={t('Initial investment')}
               prefix={unit}
               value={p.initial}
               onChange={(initial) => set({ initial })}
@@ -213,7 +196,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             min={0}
             max={Math.max(50000, Math.ceil(p.initial / 50000) * 50000 || 0)}
             step={100}
-            label={t('Adjust initial investment', 'Ρύθμιση αρχικού κεφαλαίου')}
+            label={t('Adjust initial investment')}
             value={p.initial}
             onChange={(initial) => set({ initial })}
           />
@@ -222,20 +205,15 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           {primary ? (
             <>
               <label htmlFor={kind}>
-                {p.deposit
-                  ? p.withdrawal
-                    ? t('Deposits', 'Καταθέσεις')
-                    : t('Contributions', 'Εισφορές')
-                  : t('Withdrawals', 'Αναλήψεις')}
+                {p.deposit ? (p.withdrawal ? t('Deposits') : t('Contributions')) : t('Withdrawals')}
               </label>
               <div className="dial with-select">
                 <Payment key={kind} {...paymentProps(kind, primary)} />
               </div>
               <Slider
-                label={t(
-                  'Adjust ' + kind + ' amount',
-                  kind === 'deposit' ? 'Ρύθμιση ποσού κατάθεσης' : 'Ρύθμιση ποσού ανάληψης',
-                )}
+                label={
+                  kind === 'deposit' ? t('Adjust deposit amount') : t('Adjust withdrawal amount')
+                }
                 min={0}
                 max={Math.max(2000, Math.ceil(primary.amount / 2000) * 2000 || 0)}
                 step={10}
@@ -245,7 +223,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             </>
           ) : (
             <>
-              <span>{t('Cash flows', 'Χρηματοροές')}</span>
+              <span>{t('Cash flows')}</span>
               <button
                 className="enable"
                 onClick={() => {
@@ -254,18 +232,17 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
                 }}
               >
                 <Plus size={18} />
-                {t('Add deposits', 'Προσθήκη καταθέσεων')}
+                {t('Add deposits')}
               </button>
             </>
           )}
         </div>
         <div className="knob">
           <div className="label-line">
-            <label htmlFor="rate">{t('Interest rate', 'Επιτόκιο')}</label>
-            <Hint label={t('About interest rates', 'Πληροφορίες για τα επιτόκια')}>
+            <label htmlFor="rate">{t('Interest rate')}</label>
+            <Hint label={t('About interest rates')}>
               {t(
                 'APR is a nominal annual rate. Compounding changes its annual yield. APY already includes compounding. A monthly return compounds 12 times a year.',
-                'Το APR είναι ονομαστικό ετήσιο επιτόκιο. Το APY περιλαμβάνει ήδη τον ανατοκισμό. Η μηνιαία απόδοση ανατοκίζεται 12 φορές τον χρόνο.',
               )}
             </Hint>
           </div>
@@ -273,57 +250,55 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             <Numeric
               signed
               id="rate"
-              label={t('Interest rate', 'Επιτόκιο')}
+              label={t('Interest rate')}
               value={p.rate}
               suffix="%"
               error={errors.rate}
               onChange={(rate) => set({ rate })}
             />
             <Select
-              label={t('Rate convention', 'Τύπος επιτοκίου')}
+              label={t('Rate convention')}
               caption={
                 p.convention === 'monthly'
-                  ? t('Monthly', 'Μηνιαία')
-                  : t('Annual ', 'Ετήσιο ') + p.convention.toUpperCase()
+                  ? t('Monthly')
+                  : t('Annual') + ' ' + p.convention.toUpperCase()
               }
-              short={
-                p.convention === 'monthly' ? t('Monthly', 'Μηνιαία') : p.convention.toUpperCase()
-              }
+              short={p.convention === 'monthly' ? t('Monthly') : p.convention.toUpperCase()}
               value={p.convention}
               onChange={(s) => set({ convention: s as Plan['convention'] })}
             >
-              <option value="apr">{t('Annual APR', 'Ετήσιο APR')}</option>
-              <option value="apy">{t('Annual APY', 'Ετήσιο APY')}</option>
-              <option value="monthly">{t('Monthly', 'Μηνιαία')}</option>
+              <option value="apr">{t('Annual APR')}</option>
+              <option value="apy">{t('Annual APY')}</option>
+              <option value="monthly">{t('Monthly')}</option>
             </Select>
           </div>
           <Slider
             min={Math.max(-1000, Math.min(-5, Math.floor(p.rate) || 0))}
             max={Math.min(1000, Math.max(25, Math.ceil(p.rate) || 0))}
             step={0.1}
-            label={t('Adjust interest rate', 'Ρύθμιση επιτοκίου')}
+            label={t('Adjust interest rate')}
             value={p.rate}
             onChange={(rate) => set({ rate })}
           />
         </div>
         <div className="knob">
-          <label htmlFor="years">{t('Duration', 'Διάρκεια')}</label>
+          <label htmlFor="years">{t('Duration')}</label>
           <div className="dial horizon">
             <Numeric
               integer
               id="years"
-              label={t('Years', 'Έτη')}
+              label={t('Years')}
               value={p.years}
-              suffix={t('y', 'έτ.')}
+              suffix={t('y')}
               error={errors.years}
               onChange={(years) => set({ years })}
             />
             <Numeric
               integer
               id="months"
-              label={t('Months', 'Μήνες')}
+              label={t('Months')}
               value={p.months}
-              suffix={t('m', 'μ.')}
+              suffix={t('m')}
               error={errors.months}
               onChange={(months) => set({ months })}
             />
@@ -331,7 +306,7 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           <Slider
             min={0}
             max={100}
-            label={t('Adjust years', 'Ρύθμιση ετών')}
+            label={t('Adjust years')}
             value={p.years}
             onChange={(years) => set({ years })}
           />
@@ -340,18 +315,18 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
       <div className="settings">
         <div className="compound">
           <Layers size={19} aria-hidden="true" />
-          <label htmlFor="compound">{t('Compounding', 'Ανατοκισμός')}</label>
+          <label htmlFor="compound">{t('Compounding')}</label>
           <Select
             id="compound"
-            label={t('Compounding', 'Ανατοκισμός')}
+            label={t('Compounding')}
             caption={
               custom
-                ? t('Custom', 'Προσαρμογή')
+                ? t('Custom')
                 : p.compound === 'continuous'
-                  ? t('Continuous', 'Συνεχής')
+                  ? t('Continuous')
                   : frequencyLabel(p.compound)
             }
-            short={!custom && p.compound === 2 ? t('6 mo', '6 μήν.') : undefined}
+            short={!custom && p.compound === 2 ? t('6 mo') : undefined}
             value={custom ? 'custom' : p.compound}
             onChange={(s) => {
               setCustom(s === 'custom')
@@ -359,18 +334,18 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
             }}
           >
             {periods()}
-            <option value="continuous">{t('Continuous', 'Συνεχής')}</option>
-            <option value="custom">{t('Custom', 'Προσαρμογή')}</option>
+            <option value="continuous">{t('Continuous')}</option>
+            <option value="custom">{t('Custom')}</option>
           </Select>
         </div>
         {(custom || p.convention !== 'apr') && (
           <div className="custom">
             {custom && (
               <>
-                <label htmlFor="custom">{t('Periods per year', 'Περίοδοι ανά έτος')}</label>
+                <label htmlFor="custom">{t('Periods per year')}</label>
                 <Numeric
                   id="custom"
-                  label={t('Periods per year', 'Περίοδοι ανά έτος')}
+                  label={t('Periods per year')}
                   integer
                   value={Number(p.compound)}
                   error={errors.compound}
@@ -382,7 +357,6 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
               <p className="note">
                 {t(
                   'The effective return is fixed. Changing compounding leaves the projection unchanged.',
-                  'Η πραγματική συχνότητα ανατοκισμού δεν αλλάζει τη δεδομένη αποτελεσματική απόδοση.',
                 )}
               </p>
             )}
@@ -395,22 +369,17 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
           onClick={() => setExpanded(!showFlows)}
         >
           <ArrowDownUp size={19} aria-hidden="true" />
-          {t('Cash flows', 'Χρηματοροές')} <ChevronDown size={17} aria-hidden="true" />
+          {t('Cash flows')} <ChevronDown size={17} aria-hidden="true" />
         </button>
         {showFlows && (
           <div id="cash-flow-settings" className="expand cash">
             <div className="flow-select">
-              <label htmlFor="flow">{t('Flow type', 'Είδος ροών')}</label>
-              <Select
-                id="flow"
-                label={t('Flow type', 'Είδος ροών')}
-                value={flowType}
-                onChange={selectFlows}
-              >
-                <option value="none">{t('None', 'Χωρίς ροές')}</option>
-                <option value="deposit">{t('Deposits', 'Καταθέσεις')}</option>
-                <option value="withdrawal">{t('Withdrawals', 'Αναλήψεις')}</option>
-                <option value="both">{t('Both', 'Και τα δύο')}</option>
+              <label htmlFor="flow">{t('Flow type')}</label>
+              <Select id="flow" label={t('Flow type')} value={flowType} onChange={selectFlows}>
+                <option value="none">{t('None')}</option>
+                <option value="deposit">{t('Deposits')}</option>
+                <option value="withdrawal">{t('Withdrawals')}</option>
+                <option value="both">{t('Both')}</option>
               </Select>
             </div>
             {(['deposit', 'withdrawal'] as const).map(
@@ -420,7 +389,6 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
               <p className="note">
                 {t(
                   'Use negative changes for decreases. Adjustments apply to periods starting on or after each anniversary.',
-                  'Για μειώσεις εισαγάγετε αρνητική μεταβολή. Οι αλλαγές ισχύουν από την πρώτη περίοδο που αρχίζει στη νέα επέτειο ή μετά από αυτή.',
                 )}
               </p>
             )}
@@ -429,31 +397,27 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
         <button
           aria-expanded={showAdvanced}
           aria-controls={showAdvanced ? 'advanced-settings' : undefined}
-          aria-label={t('Advanced settings', 'Πρόσθετες ρυθμίσεις')}
+          aria-label={t('Advanced settings')}
           className={hasAdvanced ? 'configured' : ''}
           onClick={() => setAdvanced(!showAdvanced)}
         >
           <SlidersHorizontal size={19} aria-hidden="true" />
-          {t('Advanced settings', 'Πρόσθετες ρυθμίσεις')}{' '}
-          <ChevronDown size={17} aria-hidden="true" />
+          {t('Advanced settings')} <ChevronDown size={17} aria-hidden="true" />
         </button>
         {showAdvanced && (
           <div id="advanced-settings" className="expand advanced">
             <div>
               <div className="label-line">
-                <label htmlFor="fee">
-                  {t('Annual management fee', 'Ετήσια χρέωση διαχείρισης')}
-                </label>
-                <Hint label={t('About fees', 'Πληροφορίες για τις χρεώσεις')}>
+                <label htmlFor="fee">{t('Annual management fee')}</label>
+                <Hint label={t('About fees')}>
                   {t(
                     'A 1% fee multiplies the annual growth factor by 0.99. We apply the equivalent reduction between each pair of cash flows.',
-                    'Χρέωση 1% πολλαπλασιάζει τον ετήσιο συντελεστή αύξησης επί 0,99. Η αντίστοιχη μείωση εφαρμόζεται μεταξύ διαδοχικών ροών.',
                   )}
                 </Hint>
               </div>
               <Numeric
                 id="fee"
-                label={t('Management fee', 'Χρέωση διαχείρισης')}
+                label={t('Management fee')}
                 suffix="%"
                 value={p.fee}
                 error={errors.fee}
@@ -467,25 +431,20 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
                   checked={p.inflation !== null}
                   onChange={(e) => set({ inflation: e.target.checked ? 2 : null })}
                 />
-                {t('Adjust for inflation', 'Προσαρμογή στον πληθωρισμό')}
+                {t('Adjust for inflation')}
               </label>
               {p.inflation !== null ? (
                 <Numeric
                   signed
                   id="inflation"
-                  label={t('Annual inflation', 'Ετήσιος πληθωρισμός')}
+                  label={t('Annual inflation')}
                   value={p.inflation}
                   suffix="%"
                   error={errors.inflation}
                   onChange={(inflation) => set({ inflation })}
                 />
               ) : (
-                <p className="note">
-                  {t(
-                    "Show purchasing power in today's money.",
-                    'Δείτε την αγοραστική δύναμη σε σημερινές τιμές.',
-                  )}
-                </p>
+                <p className="note">{t("Show purchasing power in today's money.")}</p>
               )}
             </div>
             <div>
@@ -495,24 +454,19 @@ export function PlanEditor({ balance, plan: p, currency, errors, onChange, onRes
                   checked={p.goal !== null}
                   onChange={(e) => set({ goal: e.target.checked ? 500000 : null })}
                 />
-                {t('Set a goal', 'Ορισμός στόχου')}
+                {t('Set a goal')}
               </label>
               {p.goal !== null ? (
                 <Numeric
                   id="goal"
-                  label={t('Target value', 'Ποσό στόχου')}
+                  label={t('Target value')}
                   value={p.goal}
                   prefix={unit}
                   error={errors.goal}
                   onChange={(goal) => set({ goal })}
                 />
               ) : (
-                <p className="note">
-                  {t(
-                    'Find the first month you reach a target.',
-                    'Βρείτε τον πρώτο μήνα επίτευξης του στόχου.',
-                  )}
-                </p>
+                <p className="note">{t('Find the first month you reach a target.')}</p>
               )}
             </div>
           </div>

@@ -44,7 +44,7 @@ export type GoalResult =
 export interface GoalRequest {
   plan: Plan
   settings: GoalSettings
-  unit: 1 | 100
+  unit: 1 | 100 | 1000
 }
 
 function tryCalculate(plan: Plan) {
@@ -95,7 +95,11 @@ export function minimumRate(plan: Plan) {
 // Search an integer lattice so the displayed payment or rate also works
 // when entered into the calculator. All predicates use the event engine.
 export function solveGoal({ plan, settings, unit }: GoalRequest): GoalResult {
-  if (!validGoals(settings) || Object.keys(validate(plan)).length || (unit !== 1 && unit !== 100)) {
+  if (
+    !validGoals(settings) ||
+    Object.keys(validate(plan)).length ||
+    ![1, 100, 1000].includes(unit)
+  ) {
     return { status: 'invalid' }
   }
   const { basis, mode } = settings

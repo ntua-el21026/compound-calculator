@@ -1,9 +1,9 @@
-import { useId, useState, type PointerEvent } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { nearestPeriod } from '../chart'
 import { duration, money, percent, type Currency } from '../format'
-import type { Language } from '../locale'
-import type { RiskResult, Sensitivity, Percentiles } from '../planning/riskSimulation'
+import { localeTag, t, type Language } from '../locale'
+import type { RiskResult, Percentiles } from '../planning/riskSimulation'
 
 interface Locale {
   lang: Language
@@ -14,17 +14,16 @@ interface ChartProps extends Locale {
   paths: number
   target: number
 }
-const labels = (lang: Language) => (en: string, el: string) => (lang === 'el' ? el : en)
-const compact = {
-  en: new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 }),
-  el: new Intl.NumberFormat('el-GR', { notation: 'compact', maximumSignificantDigits: 3 }),
-}
 function term(month: number, lang: Language) {
   const yrs = Math.floor(month / 12),
     mos = month % 12
-  const t = labels(lang)
   return (
-    [yrs ? yrs + t('y', 'έτ.') : '', mos ? mos + t('m', 'μ.') : ''].filter(Boolean).join(' ') || '0'
+    [
+      yrs ? yrs.toLocaleString(localeTag(lang)) + t('y') : '',
+      mos ? mos.toLocaleString(localeTag(lang)) + t('m') : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || (0).toLocaleString(localeTag(lang))
   )
 }
 
@@ -78,12 +77,15 @@ function InspectChart({
   histogram,
 }: ChartProps & { histogram: boolean }) {
   const { points, distribution: bins } = data
-  const t = labels(lang)
   const cash = (v: number) => money(v, currency, lang)
+  const compact = new Intl.NumberFormat(localeTag(lang), {
+    notation: 'compact',
+    maximumSignificantDigits: 3,
+  })
   const short = (v: number) =>
     v > 0 && v < 0.01
-      ? v.toExponential(1).replace('.', lang === 'el' ? ',' : '.')
-      : compact[lang].format(v)
+      ? v.toLocaleString(localeTag(lang), { notation: 'scientific', maximumSignificantDigits: 2 })
+      : compact.format(v)
   const { x, y, end, top, targetLine, marks } = fan(points, target)
   const peak = Math.max(...bins.map((bin) => bin.count))
   const limit = Math.ceil(peak / (paths * 0.2)) * 20
@@ -97,7 +99,7 @@ function InspectChart({
   const readout = histogram
     ? [
         bin.low === bin.high ? cash(bin.low) : cash(bin.low) + ' – ' + cash(bin.high),
-        bin.count + ' ' + t('paths', 'διαδρομές'),
+        bin.count.toLocaleString(localeTag()) + ' ' + t('paths'),
         percent((bin.count * 100) / paths, lang),
       ]
     : [
@@ -110,7 +112,7 @@ function InspectChart({
       ]
   const ticks = histogram
     ? [short(bins[0].low), short((bins[0].low + bins.at(-1)!.high) / 2), short(bins.at(-1)!.high)]
-    : ['0', term(end / 2, lang), term(end, lang)]
+    : [term(0, lang), term(end / 2, lang), term(end, lang)]
   function inspect(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect()
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
@@ -127,26 +129,23 @@ function InspectChart({
     <>
       <div className="risk-legend">
         {histogram ? (
-          t('Share of paths by final balance', 'Ποσοστό διαδρομών ανά τελικό υπόλοιπο')
+          t('Share of paths by final balance')
         ) : (
           <>
             <span className="risk-band">P10–P90</span>
             <span className="risk-inner">P25–P75</span>
-            <span className="risk-median">P50 · {t('Median', 'Διάμεσος')}</span>
-            {targetLine && <span className="risk-target">{t('Target', 'Στόχος')}</span>}
+            <span className="risk-median">P50 · {t('Median')}</span>
+            {targetLine && <span className="risk-target">{t('Target')}</span>}
           </>
         )}
         <span>{currency}</span>
       </div>
       <div
         className="risk-plot"
+        dir="ltr"
         role="slider"
         tabIndex={0}
-        aria-label={
-          histogram
-            ? t('Inspect balance distribution', 'Εξέταση κατανομής υπολοίπου')
-            : t('Inspect percentiles', 'Εξέταση εκατοστημορίων')
-        }
+        aria-label={histogram ? t('Inspect balance distribution') : t('Inspect percentiles')}
         aria-valuemin={1}
         aria-valuemax={total}
         aria-valuenow={index + 1}
@@ -174,7 +173,11 @@ function InspectChart({
       >
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} aria-hidden="true" className="risk-tick" style={{ bottom: i * 25 + '%' }}>
-            <span>{histogram ? (limit * i) / 4 + '%' : short((top * i) / 4)}</span>
+            <span>
+              {histogram
+                ? ((limit * i) / 400).toLocaleString(localeTag(lang), { style: 'percent' })
+                : short((top * i) / 4)}
+            </span>
           </div>
         ))}
         <svg viewBox="0 0 1000 240" preserveAspectRatio="none" aria-hidden="true">
@@ -219,7 +222,7 @@ function InspectChart({
       </div>
       <div className="risk-detail">
         <button
-          aria-label={t('Previous observation', 'Προηγούμενη παρατήρηση')}
+          aria-label={t('Previous observation')}
           disabled={index === 0}
           onClick={() => select(index - 1)}
         >
@@ -231,7 +234,7 @@ function InspectChart({
           ))}
         </div>
         <button
-          aria-label={t('Next observation', 'Επόμενη παρατήρηση')}
+          aria-label={t('Next observation')}
           disabled={index === total - 1}
           onClick={() => select(index + 1)}
         >
@@ -241,17 +244,10 @@ function InspectChart({
       <p className="p-sub">
         {histogram
           ? total === 1
-            ? t(
-                'Every path has the same final balance.',
-                'Όλες οι διαδρομές έχουν το ίδιο τελικό υπόλοιπο.',
-              )
-            : t(
-                'Each range includes its lower bound. Only the last includes its upper bound.',
-                'Κάθε διάστημα περιλαμβάνει το κάτω όριό του. Μόνο το τελευταίο περιλαμβάνει το άνω όριο.',
-              )
+            ? t('Every path has the same final balance.')
+            : t('Each range includes its lower bound. Only the last includes its upper bound.')
           : t(
               'Bands span the middle 80% and 50% of balances at each close. They do not track individual paths.',
-              'Οι ζώνες δείχνουν το κεντρικό 80% και 50% των υπολοίπων σε κάθε κλείσιμο, ανεξάρτητα από την πορεία κάθε διαδρομής.',
             )}
       </p>
     </>
@@ -263,140 +259,20 @@ export function RiskChart({
   setHistogram,
   ...props
 }: ChartProps & { histogram: boolean; setHistogram: (value: boolean) => void }) {
-  const t = labels(props.lang)
   return (
     <section className="p-section risk-chart">
       <div className="risk-toolbar">
-        <h3>{t('Simulated outcomes', 'Αποτελέσματα προσομοίωσης')}</h3>
-        <div
-          className="period-switch"
-          role="group"
-          aria-label={t('Outcome chart', 'Διάγραμμα αποτελεσμάτων')}
-        >
+        <h3>{t('Simulated outcomes')}</h3>
+        <div className="period-switch" role="group" aria-label={t('Outcome chart')}>
           <button aria-pressed={!histogram} onClick={() => setHistogram(false)}>
-            {t('Percentiles', 'Εκατοστημόρια')}
+            {t('Percentiles')}
           </button>
           <button aria-pressed={histogram} onClick={() => setHistogram(true)}>
-            {t('Distribution', 'Κατανομή')}
+            {t('Distribution')}
           </button>
         </div>
       </div>
       <InspectChart key={Number(histogram)} {...props} histogram={histogram} />
-    </section>
-  )
-}
-
-export function SensitivityGrid({
-  grid,
-  currency,
-  lang,
-  months,
-}: Locale & { grid: Sensitivity; months: number }) {
-  const t = labels(lang)
-  const [row, setRow] = useState(2)
-  const [column, setColumn] = useState(grid.months.indexOf(months))
-  const values = grid.cells.flatMap((r) => r.flatMap((c) => (c ? [c.final] : [])))
-  const low = Math.min(...values),
-    high = Math.max(...values)
-  const name = useId()
-  const cash = (n: number) => money(n, currency, lang)
-  const selected = grid.cells[row][column]
-  // Compact notation otherwise prints every leading zero for very small balances.
-  const short = (n: number) => {
-    if (n > 0 && n < (currency === 'JPY' ? 1 : 0.01))
-      return currency === 'JPY' ? '<1' : t('<0.01', '<0,01')
-    const value = n > 0 && n < 1 ? n.toFixed(2) : compact.en.format(n)
-    return value.replace('.', lang === 'el' ? ',' : '.')
-  }
-  return (
-    <section className="risk-section">
-      <h2>{t('Return sensitivity', 'Ευαισθησία στην απόδοση')}</h2>
-      <p className="p-sub">
-        {t(
-          'Select a fixed annual return and term to inspect the final balance. Deeper color indicates a higher balance.',
-          'Τελικό υπόλοιπο ανά σταθερή ετήσια απόδοση και διάρκεια. Το εντονότερο χρώμα δείχνει υψηλότερο υπόλοιπο.',
-        )}
-      </p>
-      <div className="risk-map-wrap">
-        <table
-          className="risk-map"
-          aria-label={t('Sensitivity heatmap', 'Χάρτης ευαισθησίας') + ' · ' + currency}
-        >
-          <thead>
-            <tr>
-              <th scope="col">APY</th>
-              {grid.months.map((m) => (
-                <th key={m} scope="col">
-                  {term(m, lang)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {grid.cells.map((r, i) => (
-              <tr key={i}>
-                <th scope="row">
-                  {grid.returns[i].toLocaleString(lang === 'el' ? 'el-GR' : 'en-US', {
-                    maximumFractionDigits: 2,
-                  })}
-                  %
-                </th>
-                {r.map((v, j) => {
-                  const ratio = v && high > low ? (v.final - low) / (high - low) : 0
-                  const desc =
-                    percent(grid.returns[i], lang) + ' · ' + duration(grid.months[j], lang)
-                  return (
-                    <td key={j}>
-                      {v ? (
-                        <label>
-                          <input
-                            type="radio"
-                            name={name}
-                            checked={row === i && column === j}
-                            aria-label={desc + ' · ' + cash(v.final)}
-                            onChange={() => {
-                              setRow(i)
-                              setColumn(j)
-                            }}
-                          />
-                          <span
-                            style={{
-                              background:
-                                'color-mix(in srgb, var(--accent) ' +
-                                (4 + ratio * 33) +
-                                '%, var(--surface))',
-                            }}
-                          >
-                            {short(v.final)}
-                          </span>
-                        </label>
-                      ) : (
-                        <span title={t('Outside model limits', 'Εκτός ορίων')}>—</span>
-                      )}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {selected && (
-        <p className="risk-difference" aria-live="polite">
-          <span>
-            {percent(grid.returns[row], lang)} · {duration(grid.months[column], lang)}
-          </span>
-          <strong>{cash(selected.final)}</strong>
-        </p>
-      )}
-      {values.length < 25 && (
-        <p className="p-sub">
-          {t(
-            'A dash marks amounts outside model limits.',
-            'Η παύλα υποδεικνύει ποσά εκτός ορίων του μοντέλου.',
-          )}
-        </p>
-      )}
     </section>
   )
 }

@@ -6,7 +6,7 @@ The calculator is the starting point for a new session. The five workspace contr
 
 ## Choose a workspace
 
-**Calculator** projects one to three scenarios. The active scenario supplies the baseline for Goal Planner and Risk Analysis. Investment Timeline uses its starting capital only. Retirement has a separate budget. A named copy saves all five workspaces together.
+**Calculator** projects one to three scenarios. The active scenario supplies the baseline for Goal Planner and the starting capital for Investment Timeline. Retirement uses its own budget. Select **Analyze risk** in Calculator, Investment Timeline, or Retirement to simulate that workspace without changing its inputs. A named copy saves all five workspaces together.
 
 **Goal Planner** solves for starting capital, a recurring contribution, a duration, a rate, or a sustainable withdrawal. Choose a nominal target or a target in today's money. The withdrawal calculation uses a separate reserve. A reserve of zero allows exhaustion at the end of the plan. A request that cannot be paid in full fails the feasibility test. **Apply to Calculator** changes the active scenario after a solution is available. See [solver assumptions and precision](solvers.md).
 
@@ -14,7 +14,11 @@ The calculator is the starting point for a new session. The five workspace contr
 
 **Retirement** uses your current age, retirement age, life expectancy, investments, monthly saving, spending, net pension, and returns before and after retirement. Enter amounts in today's money. Optional tax applies to gross portfolio withdrawals. Read the projected portfolio alongside the required reserve. The estimated financial independence date is the first modeled month when the reserve can fund remaining spending, with pension eligibility held fixed. The [retirement model](solvers.md#retirement) explains what happens when the budget is underfunded.
 
-**Risk Analysis** uses the calculator's cash flows, fees, and horizon. Set the expected annual return, annual log volatility, target, number of paths, and seed. Changing the seed generates another sample. Compare the chance of finishing above target with the chance of reaching it at any month-end. Inspect the percentile chart, distribution, stress table, and sensitivity grid. The [risk model](risk.md) explains sample uncertainty, sequence effects, and historical replay.
+**Risk Analysis** simulates the model selected under **Projection source**. Choose **Edit source** to inspect its assumptions. Calculator uses the active scenario’s gross effective annual return unless you override it. Investment Timeline and Retirement retain their own rates and payment schedules. Set the annual log volatility, nominal target, number of paths, and seed. Zero volatility reproduces the selected deterministic projection when no return override is active.
+
+Compare the chance of finishing at or above target with the chance of reaching it at any month-end or at the start. Inspect the distribution and the effects of earlier and later losses. The [risk model](risk.md) explains sample uncertainty, stress tests, and historical replay.
+
+Use **Horizontal axis**, **Vertical axis**, and **Outcome** to explore deterministic sensitivity. For example, choose retirement age and expenses to examine required capital. For a timeline, choose the phase to vary. Select a cell to inspect the result without applying it to the plan. Unavailable combinations display a dash. Each source retains its own grid settings.
 
 Under **Historical market replay**, follow the data link, extract the US three-factor CSV, and select it locally. Choose a starting year. The plan must fit within consecutive annual observations. The file stays in memory while this workspace is open. Its source observations are excluded from shared links and backups.
 
@@ -33,7 +37,7 @@ The initial example contains €10,000, €500 deposited at each month-end, 7% n
 
 A temporarily incomplete or invalid field pauses the projection and displays an explanation. The calculator resumes when all inputs are valid. Invalid drafts do not replace the last valid settings saved in the browser.
 
-In English, use a period as the decimal separator. A comma followed by one or two digits is also accepted for decimal keyboards. Commas in groups of three indicate thousands. In Greek, use a comma for decimals and a period for thousands.
+Use the separators of the selected language. For example, enter `12,345.67` in English, `12.345,67` in Greek, and `١٢٬٣٤٥٫٦٧` in Arabic. The fields also accept ungrouped amounts and Arabic, Persian, and Devanagari digits. To avoid ambiguity, use the local decimal mark when entering an amount with three decimal places.
 
 ## Choose an interest convention
 
@@ -84,7 +88,7 @@ The fee reduces the effective annual accumulation factor. For example, a 1% fee 
 
 ### Inflation adjustment
 
-Enable **Adjust for inflation** and enter an annual inflation rate. **Purchasing power today** expresses the nominal final balance in start-of-projection monetary units. The chart and detailed report also include purchasing power. A negative inflation assumption represents deflation.
+Enable **Adjust for inflation** and enter an annual inflation rate. **Purchasing power today** expresses the nominal final balance in start-of-projection monetary units. The chart and detailed report also include purchasing power. A negative inflation assumption represents deflation. If a purchasing-power calculation exceeds the numerical range, the calculator marks it as unavailable and retains the nominal projection.
 
 ### Target balance
 
@@ -125,7 +129,7 @@ Hover or touch the chart to inspect an observation. Keyboard controls provide th
 
 A single-plan chart distinguishes portfolio value and net invested capital. Inflation and goal overlays use the active plan. The chart uses stacked composition only when the displayed components are nonnegative. Signed results use separate series.
 
-At narrow widths, bar charts may draw fewer bars and state their display interval. Inspection still includes every reporting observation. The opening point and each plan's endpoint remain visible. Line data, tables, CSV files, and print reports retain the full selected series.
+At narrow widths, bar charts may draw fewer bars and state their display interval. Inspection still includes every reporting observation. The opening point and each plan's endpoint remain visible. Line data, tables, and CSV files retain the full selected series. The print interval is selected separately in **Share**.
 
 ## Compare plans
 
@@ -141,33 +145,47 @@ Use **Remove plan** to delete the active plan. A temporary **Undo** action resto
 
 ## Review and export a report
 
-Expand **Breakdown** for the selected plan's monthly or yearly accounting rows. The opening observation and final partial year are included. The on-screen table shows 12 rows per page and scrolls horizontally when needed.
+In Calculator, expand **Breakdown** to inspect the active scenario. The on-screen table shows 12 rows per page. The opening observation and any final partial year are included.
 
-**Export CSV** beside the breakdown, or **Share → Download CSV**, downloads every row for the selected plan and interval. Pagination and the disclosure's open or closed state do not limit the export. Conditional columns include purchasing power and withdrawal shortfalls when applicable.
+For print and spreadsheet exports, open **Share** and choose **Report detail**. This setting is independent of the chart interval.
 
-**Share → Download XLSX** creates a spreadsheet with the active report's summary, labels, and numeric observations. The calculator CSV rounds to currency precision. A workbook retains numeric values for further analysis. Rounding each row separately can cause small differences when summing displayed amounts.
+| Detail | PDF | XLSX detailed data |
+| --- | --- | --- |
+| Summary | Results, chart, and assumptions | Monthly observations for reference |
+| Annual (default) | Summary plus annual tables | Annual observations |
+| Detailed monthly report | Summary plus monthly tables | Monthly observations |
 
-The other workspaces export their own report tables. Goals, timeline, and retirement use monthly rows. Risk exports sampled percentiles at annual closes and at the final partial year. Historical replay has a separate CSV of annual closing balances.
+Annual observations cover successive 12-month intervals from the start of the projection. A shorter final interval ends at the selected horizon. Each row totals activity, such as contributions and withdrawals, during that interval. Closing balances, capital requirements, and risk percentiles are measured at the interval's end. If a year spans multiple timeline phases, the phase column shows the range.
 
-Choose **Share → Print / PDF** and use the browser's PDF destination. The calculator report includes the selected assumptions, chart, and complete ledger. In planning workspaces, clear **Include tables in PDF** before printing for a shorter report. Detailed monthly tables can span many pages.
+Choose **Share → Print / PDF** and select a printer or the browser's PDF destination. Wide ledgers are split into groups of columns. Use the repeated period column to match rows across groups. Long monthly ledgers can span many pages.
+
+**Share → Download XLSX** creates a workbook with separate **Assumptions**, **Results**, and **Detailed data** sheets. Check the assumptions to identify the source scenario, rate convention, cash-flow timing, and any one-time timeline transactions. Risk reports include the source model, target, volatility, path count, and random seed. The detailed sheet stores numeric observations before display rounding. Keep a JSON backup to reload the original settings.
+
+**Share → Download CSV** exports the active workspace's data table. In Calculator, this is equivalent to **Export CSV** beside the breakdown. It includes all observations for the selected chart interval, regardless of pagination or whether the breakdown is open. Amounts are rounded to the currency's precision, so sums can differ slightly from workbook totals. Goal Planner, Investment Timeline, and Retirement export monthly rows. Risk Analysis exports annual percentile observations and any final partial year. Historical replay offers a separate CSV of annual closing balances.
 
 ## Manage and share plans
 
 **My plans** opens the local library. A working plan saves automatically after valid edits. **Save a copy** stores a named snapshot. **New plan** opens a template in the working area. Save the previous version first if you need to keep it. Open an existing copy to edit it. Use its save icon to replace it with the current working plan after confirmation. Other actions duplicate, rename, export, or delete an entry.
 
-Select two or three named plans for a side-by-side comparison. When their currencies match, **Compare in calculator** copies each selected calculator scenario into a new comparison. The first selection supplies the other workspace settings. The originals remain in the library.
+Select two or three named plans for a side-by-side comparison across all five workspaces. Use **Compare** at the top of the library to jump to the results. Select a workspace to focus on its outcomes. The first selection is the baseline. Bars compare magnitudes, and the figures below each comparable outcome show the absolute change and the relative change when the baseline is nonzero. Expand **Differences in assumptions** to see which inputs changed. Monetary differences are omitted for different currencies. When currencies match, **Compare in calculator** copies the selected scenarios into a comparison using the first plan’s other workspace settings. The saved copies remain unchanged.
 
 **Export all** saves the named library as JSON. **Share → Back up plan (JSON)** saves the current working plan, including all workspaces. **Import JSON** adds valid entries without overwriting existing names. Duplicate names receive a suffix. The library holds up to 40 entries. Keep a backup before clearing site data or changing devices. Backups contain readable financial information.
 
-**Copy link** includes every calculator scenario and, outside Calculator, the active planning model. The link excludes other workspaces, saved names, theme, language, and historical files. Anyone with the link can read the encoded assumptions. After loading a link, Compound removes the fragment from the address bar and offers **Undo**. **Copy summary** copies the current results. A manual copy field appears if clipboard access is unavailable.
+**Copy link** shares the current workspace and currency. Calculator links include its comparison scenarios. Goal Planner links use the active scenario. Investment Timeline includes its starting balance, phases, and transactions. Retirement shares its own inputs. Risk Analysis includes the selected source and simulation settings. The link excludes unrelated workspaces, saved names, theme, language, and historical files. Anyone with the link can read its assumptions.
+
+A link opens an isolated **Shared preview**. Compound removes the fragment from the address bar and keeps your working draft intact. **Save a copy** stores the preview under a new name. **Return to draft** discards preview edits. **Replace current plan** makes the preview your working plan, including default settings for workspaces missing from the link. You can undo that replacement temporarily. Reloading an unaccepted preview returns to your working draft.
+
+**Copy summary** copies the current results. A manual copy field appears if clipboard access is unavailable.
 
 If browser storage is unavailable, the application continues in memory. Use a link or download a backup before leaving the page.
 
 ## Currency, language, and reset
 
-Choose EUR, USD, GBP, CHF, CAD, AUD, JPY, or INR from the header. Changing currency changes the displayed units without converting values. Use **ΕΛ** or **EN** to change language and the theme control to switch between light and dark appearances. The [mobile layout](images/compound-mobile.png) places results above the editor.
+Open the globe in the header to choose **Language** or **Currency**. On a first visit, Compound checks browser language preferences and falls back to English. Choose among 12 languages and 29 currencies independently. Currency selection changes the display unit and the smallest increment for actionable amounts. It does not convert the values you entered. Required amounts round up to the nearest sufficient unit and sustainable withdrawals round down. Use the theme control to switch between light and dark appearances. The [mobile layout](images/compound-mobile.png) places results above the editor.
 
-**Reset** in Calculator restores the calculator defaults and removes additional comparison scenarios. In the four other workspaces it resets only the current model. A temporary **Undo** restores the previous state. Named copies remain unchanged.
+Press the up and down arrow keys to browse a list. Home and End move to the first and last entries. Press Enter to select or Escape to close the menu.
+
+**Reset** in Calculator restores the calculator defaults and removes additional comparison scenarios while retaining the currency. In the four other workspaces it resets only the current model. A temporary **Undo** restores the previous state. Named copies remain unchanged.
 
 ## Installation and offline use
 

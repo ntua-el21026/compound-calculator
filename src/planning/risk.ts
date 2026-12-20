@@ -8,10 +8,80 @@ import {
   year,
   netLogRate,
   withdrawalTolerance,
+  metTarget,
   grossLogRate,
 } from '../finance'
 
+import type { RetirementSettings } from './retirement'
+import type { TimelineSettings } from './timeline'
+
+export type RiskSource = 'calculator' | 'timeline' | 'retirement'
+export interface RiskSources {
+  unit?: 1 | 100 | 1000
+  timeline?: TimelineSettings
+  retirement?: RetirementSettings
+}
+export type GridAxis =
+  | 'duration'
+  | 'contribution'
+  | 'initial'
+  | 'return'
+  | 'fee'
+  | 'inflation'
+  | 'retirementAge'
+  | 'expenses'
+  | 'returnAfter'
+export type GridMetric = 'nominal' | 'real' | 'earnings' | 'required' | 'funding' | 'goal'
+export interface GridSettings {
+  x: GridAxis
+  y: GridAxis
+  metric: GridMetric
+  phase: number
+}
+export const axes: Record<RiskSource, GridAxis[]> = {
+  calculator: ['duration', 'contribution', 'initial', 'return', 'fee', 'inflation'],
+  timeline: ['duration', 'contribution', 'initial', 'return', 'fee', 'inflation'],
+  retirement: [
+    'retirementAge',
+    'expenses',
+    'contribution',
+    'initial',
+    'return',
+    'returnAfter',
+    'inflation',
+  ],
+}
+export const metrics: Record<RiskSource, GridMetric[]> = {
+  calculator: ['nominal', 'real', 'earnings', 'goal'],
+  timeline: ['nominal', 'real', 'earnings', 'goal'],
+  retirement: ['nominal', 'real', 'earnings', 'goal', 'required', 'funding'],
+}
+export function riskGrid(settings: RiskSettings): GridSettings {
+  const source = settings.source ?? 'calculator'
+  return (
+    settings.grids?.[source] ??
+    (source === 'retirement'
+      ? { x: 'retirementAge', y: 'expenses', metric: 'funding', phase: 0 }
+      : { x: 'duration', y: 'return', metric: 'nominal', phase: 0 })
+  )
+}
+function validGrid(source: RiskSource, value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const g = value as GridSettings
+  return (
+    Object.keys(value).length === 4 &&
+    axes[source].includes(g.x) &&
+    axes[source].includes(g.y) &&
+    g.x !== g.y &&
+    metrics[source].includes(g.metric) &&
+    Number.isInteger(g.phase) &&
+    g.phase >= 0 &&
+    g.phase < (source === 'timeline' ? 12 : 1)
+  )
+}
 export interface RiskSettings {
+  source?: RiskSource
+  grids?: Partial<Record<RiskSource, GridSettings>>
   // Null keeps these fields linked to the active calculator plan.
   expectedReturn: number | null
   target: number | null
@@ -31,7 +101,10 @@ export const defaultRisk: RiskSettings = {
 
 export const simulationInputs = (plan: Plan, settings: RiskSettings) => ({
   expectedReturn: settings.expectedReturn ?? Math.expm1(grossLogRate(plan)) * 100,
-  target: settings.target ?? plan.goal ?? 400_000,
+  target:
+    settings.target ??
+    ((settings.source ?? 'calculator') === 'calculator' ? plan.goal : null) ??
+    400_000,
 })
 
 export const riskRange = {
@@ -46,10 +119,24 @@ export function validRisk(value: unknown): value is RiskSettings {
     !value ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
-    Object.keys(value).some((key) => !Object.hasOwn(defaultRisk, key))
+    Object.keys(value).some(
+      (key) => !Object.hasOwn(defaultRisk, key) && key !== 'source' && key !== 'grids',
+    )
   )
     return false
   const s = value as RiskSettings
+  if (s.source !== undefined && (typeof s.source !== 'string' || !Object.hasOwn(axes, s.source)))
+    return false
+  if (
+    s.grids !== undefined &&
+    (!s.grids ||
+      typeof s.grids !== 'object' ||
+      Array.isArray(s.grids) ||
+      Object.entries(s.grids).some(
+        ([source, g]) => !Object.hasOwn(axes, source) || !validGrid(source as RiskSource, g),
+      ))
+  )
+    return false
   return (
     (s.expectedReturn === null || riskRange.expectedReturn(s.expectedReturn)) &&
     (s.target === null || riskRange.target(s.target)) &&
@@ -59,6 +146,8 @@ export function validRisk(value: unknown): value is RiskSettings {
   )
 }
 
+export { metTarget } from '../finance'
+
 export interface RiskPath {
   final: number
   depleted: boolean
@@ -67,7 +156,7 @@ export interface RiskPath {
   closes: number[]
 }
 
-interface Event {
+export interface RiskEvent {
   tick: number
   begin: boolean
   deposit: boolean
@@ -80,7 +169,7 @@ export function compilePath(plan: Plan) {
   const errors = Object.values(validate(plan))
   if (errors.length) throw new RangeError(errors[0])
   const months = plan.years * 12 + plan.months
-  const events: Event[][] = Array.from({ length: months }, () => [])
+  const events: RiskEvent[][] = Array.from({ length: months }, () => [])
   function add(flow: Flow | null, deposit: boolean) {
     const source = schedule(flow)
     const total = new Sum()
@@ -104,15 +193,34 @@ export function compilePath(plan: Plan) {
         Number(b.deposit) - Number(a.deposit),
     )
   }
-  const fee = -Math.log1p(-plan.fee / 100)
-  return (annualLogRate: (monthIndex: number) => number): RiskPath => {
-    const balance = new Sum(plan.initial)
+  return eventPath(
+    plan.initial,
+    plan.goal,
+    events,
+    Array(months).fill(-Math.log1p(-plan.fee / 100)),
+  )
+}
+
+export function eventPath(
+  initial: number,
+  goal: number | null,
+  events: RiskEvent[][],
+  fees: readonly number[],
+  keep = 1,
+) {
+  const months = events.length
+  return (
+    annualLogRate: (monthIndex: number) => number,
+    observe?: (i: number, v: number) => void,
+  ): RiskPath => {
+    const balance = new Sum(initial)
     const deposits = new Sum(),
       withdrawals = new Sum(),
       shortfall = new Sum()
     let depleted = false,
-      reached = plan.goal !== null && plan.initial >= plan.goal
-    const closes = [plan.initial]
+      reached = goal !== null && initial >= goal
+    const closes = [initial]
+    observe?.(0, initial)
     let last = 0
     function accrue(tick: number, rate: number) {
       if (tick === last) return
@@ -123,7 +231,7 @@ export function compilePath(plan: Plan) {
     }
 
     for (let i = 0; i < months; i++) {
-      const rate = netLogRate(annualLogRate(i), fee)
+      const rate = netLogRate(annualLogRate(i), fees[i])
       for (const e of events[i]) {
         accrue(e.tick, rate)
         if (e.deposit) {
@@ -133,22 +241,22 @@ export function compilePath(plan: Plan) {
           const available = balance.value
           withdrawals.add(Math.min(available, e.amount))
           const roundoff = withdrawalTolerance(
-            plan.initial,
+            initial,
             deposits.value,
             withdrawals.value,
             available,
             e.amount,
           )
           if (e.amount >= available - roundoff) {
-            if (e.amount > available + roundoff) shortfall.add(e.amount - available)
+            if (e.amount > available + roundoff) shortfall.add((e.amount - available) * keep)
             balance.set(0)
             depleted = true
           } else balance.add(-e.amount)
         }
       }
       accrue((i + 1) * month, rate)
-      reached ||=
-        plan.goal !== null && balance.value + 2 * Number.EPSILON * balance.value >= plan.goal
+      observe?.(i + 1, balance.value)
+      reached ||= goal !== null && metTarget(balance.value, goal, i + 1)
       if ((i + 1) % 12 === 0 || i + 1 === months) closes.push(balance.value)
     }
     return { final: balance.value, shortfall: shortfall.value, depleted, reached, closes }

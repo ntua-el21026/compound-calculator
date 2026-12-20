@@ -37,6 +37,17 @@ describe('Goal Planner', () => {
     expect(solve({ ...flat, initial: 1000 }, 'contribution', 1000).value).toBe(0)
   })
 
+  it('rounds minimum deposits up and sustainable draws down at three decimal places', () => {
+    const request = { plan: flat, settings: { ...defaultGoals, target: 1000 }, unit: 1000 as const }
+    expect(solveGoal(request)).toMatchObject({ status: 'solved', value: 83.334 })
+    expect(
+      solveGoal({
+        ...request,
+        plan: { ...flat, initial: 1000 },
+        settings: { ...defaultGoals, mode: 'withdrawal' },
+      }),
+    ).toMatchObject({ status: 'solved', value: 83.333 })
+  })
   it('preserves partial periods, escalation, recurring timing and fully paid withdrawals', () => {
     const plan: Plan = {
       ...flat,

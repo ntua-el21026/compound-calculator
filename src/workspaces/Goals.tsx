@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { defaultPlan, type Flow, type Plan } from '../finance'
-import { duration, money, percent, symbol, type Currency } from '../format'
-import type { Language } from '../locale'
+import {
+  duration,
+  money,
+  percent,
+  percentLabel,
+  symbol,
+  minorScale,
+  thresholdMoney,
+  type Currency,
+} from '../format'
+import { localeTag, t, type Language } from '../locale'
 import {
   goalModes,
   goalTarget,
@@ -17,52 +26,45 @@ import {
 import { Field, type Report, type WorkspaceProps } from './shared'
 import { FundingChart, holdResultHeight } from './FundingChart'
 
-const translate = (lang: Language) => (en: string, el: string) => (lang === 'el' ? el : en)
-const labels = (lang: Language) => {
-  const t = translate(lang)
+const labels = () => {
   return {
-    contribution: t('Recurring contribution', 'Περιοδική εισφορά'),
-    initial: t('Initial capital', 'Αρχικό κεφάλαιο'),
-    duration: t('Investment duration', 'Διάρκεια επένδυσης'),
-    rate: t('Required return', 'Απαιτούμενη απόδοση'),
-    withdrawal: t('Sustainable withdrawal', 'Βιώσιμη ανάληψη'),
+    contribution: t('Recurring contribution'),
+    initial: t('Initial capital'),
+    duration: t('Investment duration'),
+    rate: t('Required return'),
+    withdrawal: t('Sustainable withdrawal'),
   }
 }
 
 function flowLabel(flow: Flow, currency: Currency, lang: Language) {
-  const t = translate(lang)
   const periods: Record<number, string> = {
-    1: t('Annual', 'Ετήσια'),
-    2: t('Semiannual', 'Εξαμηνιαία'),
-    4: t('Quarterly', 'Τριμηνιαία'),
-    12: t('Monthly', 'Μηνιαία'),
-    26: t('Every two weeks', 'Ανά δύο εβδομάδες'),
-    52: t('Weekly', 'Εβδομαδιαία'),
-    365: t('Daily', 'Ημερήσια'),
+    1: t('Annual'),
+    2: t('Semiannual'),
+    4: t('Quarterly'),
+    12: t('Monthly'),
+    26: t('Every two weeks'),
+    52: t('Weekly'),
+    365: t('Daily'),
   }
   const adjustment =
     flow.adjustment === 'percent' ? percent(flow.change, lang) : money(flow.change, currency, lang)
   return [
     periods[flow.frequency],
-    flow.timing === 'begin'
-      ? t('period start', 'αρχή περιόδου')
-      : t('period end', 'τέλος περιόδου'),
-    flow.change ? t('annual change ', 'ετήσια μεταβολή ') + adjustment : null,
+    flow.timing === 'begin' ? t('period start') : t('period end'),
+    flow.change ? t('annual change') + ' ' + adjustment : null,
   ]
     .filter(Boolean)
     .join(' · ')
 }
 
 function quotedRate(value: number, plan: Plan, lang: Language) {
-  const format = value.toLocaleString(lang === 'el' ? 'el-GR' : 'en-US', {
+  const format = value.toLocaleString(localeTag(lang), {
     maximumFractionDigits: 6,
   })
   return (
-    format +
-    '% ' +
-    (plan.convention === 'monthly'
-      ? translate(lang)('monthly', 'τον μήνα')
-      : plan.convention.toUpperCase())
+    percentLabel(format, lang) +
+    ' ' +
+    (plan.convention === 'monthly' ? t('monthly') : plan.convention.toUpperCase())
   )
 }
 
@@ -75,68 +77,65 @@ function solution(
   const { mode, basis } = settings
   const target = goalTarget(settings)
   const { solved, current, value, plan } = result
-  const t = translate(lang)
   const cash = (n: number) => money(n, currency, lang)
   const answer =
     mode === 'duration'
       ? duration(value, lang)
       : mode === 'rate'
         ? quotedRate(value, plan, lang)
-        : cash(value)
-  const original = current
-    ? cash(goalBalance(current.final, basis))
-    : t('Above limit', 'Άνω του ορίου')
+        : thresholdMoney(value, currency, mode === 'withdrawal' ? 'down' : 'up', lang)
+  const original = current ? cash(goalBalance(current.final, basis)) : t('Above limit')
   const plotted = solved.monthly.map((r) => goalBalance(r, basis))
   const lines = [
-    { label: t('Revised plan', 'Νέο πλάνο'), values: plotted },
+    { label: t('Revised plan'), values: plotted },
     ...(!current || mode === 'duration'
       ? []
       : [
           {
-            label: t('Current plan', 'Τρέχον πλάνο'),
+            label: t('Current plan'),
             values: current.monthly.map((r) => goalBalance(r, basis)),
           },
         ]),
-    { label: t('Target', 'Στόχος'), values: plotted.map(() => target) },
+    { label: t('Target'), values: plotted.map(() => target) },
   ]
-  const basisLabel =
-    basis === 'real' ? t('Today’s money', 'Σημερινές τιμές') : t('Nominal', 'Ονομαστική αξία')
-  const payment = (flow: Flow | null) =>
-    flow ? cash(flow.amount) + ' · ' + flowLabel(flow, currency, lang) : '—'
+  const basisLabel = basis === 'real' ? t('Today’s money') : t('Nominal')
   const report: Report = {
-    title: t('Goal Planner', 'Σχεδιασμός στόχου'),
+    title: t('Goal Planner'),
     series: [basis === 'real' ? 6 : 5, 7],
     summary: [
-      [labels(lang)[mode], answer],
-      [t('Target', 'Στόχος'), cash(target) + ' · ' + basisLabel],
-      [t('Current closing value', 'Τρέχουσα τελική αξία'), original],
-      [t('Revised closing value', 'Νέα τελική αξία'), cash(goalBalance(solved.final, basis))],
-      [
-        t('Initial capital and duration', 'Αρχικό κεφάλαιο και διάρκεια'),
-        cash(plan.initial) + ' · ' + duration(solved.final.month, lang),
-      ],
-      [
-        t('Return and net APY', 'Απόδοση και καθαρή ετήσια απόδοση'),
-        quotedRate(plan.rate, plan, lang) + ' · ' + percent(solved.netApy, lang),
-      ],
-      [t('Contributions', 'Εισφορές'), payment(plan.deposit)],
-      [t('Withdrawals', 'Αναλήψεις'), payment(plan.withdrawal)],
-      [
-        t('Fee and inflation', 'Χρέωση και πληθωρισμός'),
-        percent(plan.fee, lang) +
-          ' · ' +
-          (plan.inflation === null ? '—' : percent(plan.inflation, lang)),
-      ],
+      [labels()[mode], answer],
+      [t('Target'), thresholdMoney(target, currency, 'up', lang) + ' · ' + basisLabel],
+      [t('Current closing value'), original],
+      [t('Revised closing value'), cash(goalBalance(solved.final, basis))],
+      [t('Revised horizon'), duration(solved.final.month, lang)],
+    ],
+    assumptions: [
+      [t('Solve for'), labels()[mode]],
+      [t('Target basis'), basisLabel],
+      [t('Target'), target],
+      [t('Annual inflation') + ' (%)', plan.inflation ?? '—'],
+      [t('Revised horizon'), duration(solved.final.month, lang)],
+      [t('Revised plan') + ' · ' + labels()[mode], mode === 'duration' ? answer : value],
+      [t('Nominal target'), plan.goal ?? '—'],
+      [t('Net APY') + ' (%)', solved.netApy],
+      ...(mode === 'withdrawal' || mode === 'contribution'
+        ? [
+            [
+              labels()[mode],
+              flowLabel((mode === 'withdrawal' ? plan.withdrawal : plan.deposit)!, currency, lang),
+            ] as [string, string],
+          ]
+        : []),
     ],
     columns: [
-      t('Month', 'Μήνας'),
-      t('Deposits', 'Καταθέσεις'),
-      t('Draws', 'Αναλήψεις'),
-      t('Fees', 'Χρεώσεις'),
-      t('Net earnings', 'Καθαρά κέρδη'),
-      t('Nominal', 'Ονομαστική'),
-      t('Real', 'Πραγματική'),
-      t('Target', 'Στόχος'),
+      t('Month'),
+      t('Deposits'),
+      t('Draws'),
+      t('Fees'),
+      t('Net earnings'),
+      t('Nominal'),
+      t('Real'),
+      t('Target'),
     ],
     rows: solved.monthly.map((r) => [
       r.month,
@@ -196,11 +195,10 @@ export function Goals({
   onApplyPlan,
   onReport,
 }: WorkspaceProps<GoalSettings>) {
-  const t = translate(lang)
   const { mode, basis, inflation } = settings
   const target = goalTarget(settings)
   const request = useMemo<GoalRequest>(
-    () => ({ plan, settings, unit: currency === 'JPY' ? 1 : 100 }),
+    () => ({ plan, settings, unit: minorScale(currency) }),
     [plan, settings, currency],
   )
   const response = useGoal(request)
@@ -212,30 +210,17 @@ export function Goals({
   useEffect(() => onReport(detail?.report ?? null), [detail, onReport])
 
   const errors = {
-    invalid: t(
-      'Check the target, inflation, and calculator inputs.',
-      'Ελέγξτε τον στόχο, τον πληθωρισμό και τα δεδομένα του υπολογιστή.',
-    ),
+    invalid: t('Check the target, inflation, and calculator inputs.'),
     infeasible: t(
       'No solution within the model limits funds every withdrawal and meets this target. Try a smaller target or adjust the calculator inputs.',
-      'Δεν υπάρχει λύση εντός των ορίων του μοντέλου που να καλύπτει όλες τις αναλήψεις και τον στόχο. Μειώστε τον στόχο ή αλλάξτε τις παραμέτρους του υπολογιστή.',
     ),
-    'no-period': t(
-      'Extend the calculator duration to include the first payment or return period.',
-      'Αυξήστε τη διάρκεια στον υπολογιστή ώστε να περιλαμβάνει τουλάχιστον μία περίοδο πληρωμής ή απόδοσης.',
-    ),
-    limit: t(
-      'The search reached a numerical limit. Reduce the amount, rate, or duration.',
-      'Ο υπολογισμός έφτασε σε αριθμητικό όριο. Μειώστε το ποσό, το επιτόκιο ή τη διάρκεια.',
-    ),
-    failed: t(
-      'Calculation unavailable. Reload to try again.',
-      'Ο υπολογισμός δεν είναι διαθέσιμος. Ανανεώστε τη σελίδα.',
-    ),
+    'no-period': t('Extend the calculator duration to include the first payment or return period.'),
+    limit: t('The search reached a numerical limit. Reduce the amount, rate, or duration.'),
+    failed: t('Calculation unavailable. Reload to try again.'),
     solved: '',
   }
   const cash = (value: number) => money(value, currency, lang)
-  const copy = labels(lang)
+  const copy = labels()
   const periodCount = plan.years * 12 + plan.months
   const flow = (mode === 'withdrawal' ? plan.withdrawal : plan.deposit) ?? defaultPlan.deposit!
   const withdrawal = mode === 'withdrawal'
@@ -259,53 +244,41 @@ export function Goals({
             </p>
             <p className="p-sub">
               {mode === 'duration'
-                ? t(
-                    'First qualifying month within 100 years.',
-                    'Πρώτος μήνας επίτευξης εντός 100 ετών.',
-                  )
+                ? t('First qualifying month within 100 years.')
                 : mode === 'initial'
-                  ? t('Minimum starting investment.', 'Ελάχιστο αρχικό κεφάλαιο.')
+                  ? t('Minimum starting investment.')
                   : mode === 'rate'
                     ? result.value === minimumRate(plan)
-                      ? t(
-                          'The lowest supported rate already meets the target.',
-                          'Ο στόχος επιτυγχάνεται ήδη με την ελάχιστη επιτρεπτή απόδοση.',
-                        )
-                      : t(
-                          'Minimum stated rate before management fees.',
-                          'Ελάχιστη απόδοση πριν από τις χρεώσεις διαχείρισης.',
-                        )
+                      ? t('The lowest supported rate already meets the target.')
+                      : t('Minimum stated rate before management fees.')
                     : (withdrawal
-                        ? t('Maximum first withdrawal', 'Μέγιστη αρχική ανάληψη')
-                        : t('Minimum first contribution', 'Ελάχιστη αρχική εισφορά')) +
+                        ? t('Maximum first withdrawal')
+                        : t('Minimum first contribution')) +
                       ' · ' +
                       flowLabel(flow, currency, lang)}
             </p>
             <dl className="p-kpis">
               <div>
-                <dt>{t('Current outcome', 'Τρέχουσα πρόβλεψη')}</dt>
+                <dt>{t('Current outcome')}</dt>
                 <dd>{detail.original}</dd>
               </div>
               <div>
-                <dt>{t('Revised outcome', 'Νέα πρόβλεψη')}</dt>
+                <dt>{t('Revised outcome')}</dt>
                 <dd>{cash(goalBalance(result.solved.final, basis))}</dd>
               </div>
               <div>
-                <dt>{t('Revised horizon', 'Νέα διάρκεια')}</dt>
+                <dt>{t('Revised horizon')}</dt>
                 <dd>{duration(result.solved.final.month, lang)}</dd>
               </div>
             </dl>
             <div className="p-section">
               <h3>
-                {t('Balance path', 'Πορεία υπολοίπου')} · {detail.basisLabel}
+                {t('Balance path')} · {detail.basisLabel}
               </h3>
               <FundingChart lines={detail.lines} lang={lang} currency={currency} />
               {result.solved.final.totalRequested > 0 && (
                 <p className="p-sub">
-                  {t(
-                    'Every scheduled withdrawal is covered through the revised horizon.',
-                    'Όλες οι προγραμματισμένες αναλήψεις καλύπτονται μέχρι το τέλος της νέας περιόδου.',
-                  )}
+                  {t('Every scheduled withdrawal is covered through the revised horizon.')}
                 </p>
               )}
             </div>
@@ -315,14 +288,14 @@ export function Goals({
             {errors[response === 'failed' ? response : response.status]}
           </p>
         ) : (
-          <p role="status">{t('Solving…', 'Υπολογισμός…')}</p>
+          <p role="status">{t('Solving…')}</p>
         )}
       </section>
 
       <aside className="planner-controls" onFocusCapture={holdResultHeight} id="parameters">
-        <h2>{t('Goal settings', 'Ρυθμίσεις στόχου')}</h2>
+        <h2>{t('Goal settings')}</h2>
         <label className="p-field">
-          {t('Solve for', 'Υπολογισμός')}
+          {t('Solve for')}
           <select
             value={mode}
             onChange={(e) =>
@@ -344,32 +317,25 @@ export function Goals({
           </select>
         </label>
         <Field
-          label={
-            withdrawal
-              ? t('Ending reserve', 'Τελικό αποθεματικό')
-              : t('Target amount', 'Ποσό στόχου')
-          }
+          label={withdrawal ? t('Ending reserve') : t('Target amount')}
           value={target}
           onChange={(value) => adjust(withdrawal ? { reserve: value } : { target: value })}
           prefix={symbol(currency)}
           error={
             badTarget
               ? withdrawal
-                ? t('Enter 0 to 1 trillion.', 'Εισαγάγετε 0 έως 1 τρισ.')
-                : t(
-                    'Enter a positive amount up to 1 trillion.',
-                    'Εισαγάγετε θετικό ποσό έως 1 τρισ.',
-                  )
+                ? t('Enter 0 to 1 trillion.')
+                : t('Enter a positive amount up to 1 trillion.')
               : undefined
           }
         />
         {withdrawal && target !== 0 && (
           <button className="p-action" onClick={() => adjust({ reserve: 0 })}>
-            {t('Allow a zero reserve', 'Μηδενικό τελικό αποθεματικό')}
+            {t('Allow a zero reserve')}
           </button>
         )}
         <label className="p-field">
-          {t('Target basis', 'Βάση στόχου')}
+          {t('Target basis')}
           <select
             value={basis}
             onChange={(e) =>
@@ -379,48 +345,41 @@ export function Goals({
               })
             }
           >
-            <option value="nominal">{t('Nominal value', 'Ονομαστική αξία')}</option>
-            <option value="real">
-              {t('Today’s purchasing power', 'Σημερινή αγοραστική δύναμη')}
-            </option>
+            <option value="nominal">{t('Nominal value')}</option>
+            <option value="real">{t('Today’s purchasing power')}</option>
           </select>
         </label>
         {basis === 'real' && (
           <Field
-            label={t('Annual inflation', 'Ετήσιος πληθωρισμός')}
+            label={t('Annual inflation')}
             signed
             suffix="%"
             value={inflation ?? plan.inflation ?? 2}
-            error={
-              badInflation
-                ? t('Enter more than −100% and at most 1,000%.', 'Πάνω από −100% και έως 1.000%.')
-                : undefined
-            }
+            error={badInflation ? t('Enter more than −100% and at most 1,000%.') : undefined}
             onChange={(value) => adjust({ inflation: value })}
           />
         )}
         <div className="p-section">
-          <h3>{t('From Calculator', 'Από τον υπολογιστή')}</h3>
+          <h3>{t('From Calculator')}</h3>
           <p className="p-sub">
             {cash(plan.initial)} · {duration(periodCount, lang)} ·{' '}
             {quotedRate(plan.rate, plan, lang)}
           </p>
           {plan.deposit && (
             <p className="p-sub">
-              {t('Deposit ', 'Εισφορά ')}
+              {t('Deposit') + ' '}
               {cash(plan.deposit.amount)} · {flowLabel(plan.deposit, currency, lang)}
             </p>
           )}
           {plan.withdrawal && (
             <p className="p-sub">
-              {t('Withdrawal ', 'Ανάληψη ')}
+              {t('Withdrawal') + ' '}
               {cash(plan.withdrawal.amount)} · {flowLabel(plan.withdrawal, currency, lang)}
             </p>
           )}
           <p className="p-sub">
             {t(
               'The active plan supplies the rate, fees and payment schedules. Missing schedules default to month-end.',
-              'Το ενεργό πλάνο καθορίζει την απόδοση, τις χρεώσεις και τις πληρωμές. Νέες πληρωμές γίνονται στο τέλος κάθε μήνα.',
             )}
           </p>
           <button
@@ -428,25 +387,17 @@ export function Goals({
             disabled={!result}
             onClick={() => result && onApplyPlan(result.plan)}
           >
-            {t('Apply to Calculator', 'Εφαρμογή στον υπολογιστή')}
+            {t('Apply to Calculator')}
             <ArrowUpRight size={17} aria-hidden="true" />
           </button>
           <p className="p-sub">
             {!result
-              ? t(
-                  'A solution is required before updating the active plan.',
-                  'Απαιτείται λύση για την ενημέρωση του ενεργού πλάνου.',
-                )
+              ? t('A solution is required before updating the active plan.')
               : result.plan.goal === null
-                ? t(
-                    'Applies the solution without a calculator target.',
-                    'Εφαρμογή χωρίς στόχο στον υπολογιστή.',
-                  )
-                : t(
-                    'Updates the active plan and sets its nominal goal to ',
-                    'Ενημέρωση ενεργού πλάνου με ονομαστικό στόχο ',
-                  ) +
-                  cash(result.plan.goal) +
+                ? t('Applies the solution without a calculator target.')
+                : t('Updates the active plan and sets its nominal goal to') +
+                  ' ' +
+                  thresholdMoney(result.plan.goal, currency, 'up', lang) +
                   '.'}
           </p>
         </div>

@@ -1,4 +1,5 @@
-import { t, language, errorText } from '../locale'
+import { inputNumber, parseNumber } from '../numbers'
+import { t, errorText } from '../locale'
 import { flushSync } from 'react-dom'
 import { useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
@@ -6,14 +7,10 @@ import type { Mode } from '../format'
 
 export function PeriodSwitch({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
   return (
-    <div
-      className="period-switch"
-      role="group"
-      aria-label={t('Reporting interval', 'Περίοδος αναφοράς')}
-    >
+    <div className="period-switch" role="group" aria-label={t('Reporting interval')}>
       {(['yearly', 'monthly'] as const).map((m) => (
         <button key={m} aria-pressed={mode === m} onClick={() => onMode(m)}>
-          {m === 'yearly' ? t('Yearly', 'Ετήσια') : t('Monthly', 'Μηνιαία')}
+          {m === 'yearly' ? t('Yearly') : t('Monthly')}
         </button>
       ))}
     </div>
@@ -59,28 +56,6 @@ export function Select({
   )
 }
 
-const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
-const grouped = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/
-function parse(raw: string) {
-  let n = raw.trim().replace('−', '-')
-  if (language() === 'el') {
-    if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d*)?$/.test(n)) n = n.replaceAll('.', '')
-    if (n.includes(','))
-      return decimal.test(n.replace(',', '.')) ? Number(n.replace(',', '.')) : NaN
-    return decimal.test(n) ? Number(n) : NaN
-  }
-  if (grouped.test(n)) return Number(n.replaceAll(',', ''))
-  if (/^[+-]?\d+,\d{1,2}$/.test(n)) return Number(n.replace(',', '.'))
-  if (!decimal.test(n)) return NaN
-  return Number(n)
-}
-function plain(value: number) {
-  if (!Number.isFinite(value)) return ''
-  const s = String(value)
-  if (!s.includes('e-')) return s
-  const [digits, power] = s.split('e-')
-  return (value < 0 ? '-' : '') + '0.' + '0'.repeat(Number(power) - 1) + digits.replace(/[-.]/g, '')
-}
 interface NumericProps {
   id: string
   label: string
@@ -104,10 +79,8 @@ export function Numeric({
   integer,
 }: NumericProps) {
   const [draft, setDraft] = useState<string | null>(null)
-  const [whole, fraction] = plain(value).split('.')
-  const shown =
-    whole.replace(/\B(?=(?:\d{3})+(?!\d))/g, t(',', '.')) + (fraction ? t('.', ',') + fraction : '')
-  const editing = draft !== null && Object.is(parse(draft), value)
+  const shown = inputNumber(value, true)
+  const editing = draft !== null && Object.is(parseNumber(draft), value)
   const displayed = editing ? draft : shown
   const length = Math.max(1, (prefix?.length ?? 0) + (suffix?.length ?? 0) + displayed.length)
   return (
@@ -127,6 +100,7 @@ export function Numeric({
           aria-label={label}
           type="text"
           autoComplete="off"
+          dir="ltr"
           spellCheck={false}
           inputMode={signed ? 'text' : integer ? 'numeric' : 'decimal'}
           value={displayed}
@@ -134,7 +108,7 @@ export function Numeric({
           aria-describedby={error ? id + '-error' : undefined}
           onFocus={(e) => {
             if (!error) {
-              flushSync(() => setDraft(plain(value).replace('.', t('.', ','))))
+              flushSync(() => setDraft(inputNumber(value, false)))
               e.currentTarget.select()
             }
           }}
@@ -147,7 +121,7 @@ export function Numeric({
           onChange={(e) => {
             const s = e.target.value
             setDraft(s)
-            onChange(parse(s))
+            onChange(parseNumber(s))
           }}
         />
         {suffix && <span aria-hidden="true">{suffix}</span>}
